@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "234683605477",
+    "project_id": "asmaaelmostafa-83880",
+    "storage_bucket": "asmaaelmostafa-83880.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234683605477:android:68d67734da39fbcad5cf0c",
+        "android_client_info": {
+          "package_name": "com.asmaa.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234683605477:android:eda18bfab6b2f599d5cf0c",
+        "android_client_info": {
+          "package_name": "com.asmaa.client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234683605477:android:13af300b90c86197d5cf0c",
+        "android_client_info": {
+          "package_name": "com.asmaa.driver"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
