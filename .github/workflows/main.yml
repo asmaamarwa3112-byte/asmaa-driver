@@ -35,8 +35,11 @@ jobs:
           gt = gt.replace("flutter.compileSdkVersion", "37")
           gt = gt.replace("flutter.minSdkVersion", "23")
           gt = gt.replace("flutter.targetSdkVersion", "35")
+          gt = gt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true")
           if "com.google.gms.google-services" not in gt:
               gt = gt.replace("id(\"kotlin-android\")", "id(\"kotlin-android\")\n    id(\"com.google.gms.google-services\")")
+          if "desugar_jdk_libs" not in gt:
+              gt += "\ndependencies {\n    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")\n}\n"
           with open("android/app/build.gradle.kts", "w") as f:
               f.write(gt)
 
