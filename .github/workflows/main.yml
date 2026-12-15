@@ -1,0 +1,89 @@
+name: Build Asmaa Driver APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Configure Android & Copy Assets
+        run: |
+          flutter create --org com.asmaa.driver --project-name asmaa_driver .
+          mkdir -p assets android/app
+          if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
+          if [ -f logo.png ]; then cp logo.png assets/logo.png; fi
+          if [ -f alert.mp3 ]; then cp alert.mp3 assets/alert.mp3; fi
+          python3 -c '
+          with open("android/app/build.gradle.kts", "r") as f:
+              gt = f.read()
+          gt = gt.replace("flutter.compileSdkVersion", "37")
+          gt = gt.replace("flutter.minSdkVersion", "23")
+          gt = gt.replace("flutter.targetSdkVersion", "35")
+          if "com.google.gms.google-services" not in gt:
+              gt = gt.replace("id(\"kotlin-android\")", "id(\"kotlin-android\")\n    id(\"com.google.gms.google-services\")")
+          with open("android/app/build.gradle.kts", "w") as f:
+              f.write(gt)
+
+          with open("android/settings.gradle.kts", "r") as f:
+              st = f.read()
+          if "com.google.gms.google-services" not in st:
+              st = st.replace("id(\"org.jetbrains.kotlin.android\")", "id(\"com.google.gms.google-services\") version \"4.4.2\" apply false\n    id(\"org.jetbrains.kotlin.android\")")
+          with open("android/settings.gradle.kts", "w") as f:
+              f.write(st)
+
+          with open("android/app/src/main/AndroidManifest.xml", "r") as f:
+              mt = f.read()
+          mt = mt.replace("android:label=\"asmaa_driver\"", "android:label=\"كابتن أسماء المصطفى\"")
+          perms = """
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.CALL_PHONE"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+              <queries>
+                  <package android:name="com.whatsapp"/>
+                  <package android:name="com.whatsapp.w4b"/>
+                  <package android:name="com.google.android.apps.maps"/>
+                  <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="whatsapp"/></intent>
+                  <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="geo"/></intent>
+                  <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="google.navigation"/></intent>
+                  <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
+              </queries>
+          """
+          mt = mt.replace("<application", perms + "\n    <application")
+          with open("android/app/src/main/AndroidManifest.xml", "w") as f:
+              f.write(mt)
+          '
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kabetn-asmaa-elmoustafa-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
