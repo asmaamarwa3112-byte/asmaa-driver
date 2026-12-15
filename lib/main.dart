@@ -1,0 +1,242 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'screens/driver_auth_screen.dart';
+import 'screens/driver_home_screen.dart';
+import 'utils/driver_helpers.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  await DriverHelpers.initNotifications();
+  runApp(const AsmaaDriverApp());
+}
+
+class AsmaaDriverApp extends StatelessWidget {
+  const AsmaaDriverApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'كابتن أسماء المصطفى',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primaryColor: const Color(0xFF880E4F),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF880E4F),
+          primary: const Color(0xFF880E4F),
+          secondary: const Color(0xFFD81B60),
+        ),
+        useMaterial3: true,
+      ),
+      home: const DriverSplashGate(),
+    );
+  }
+}
+
+class DriverSplashGate extends StatefulWidget {
+  const DriverSplashGate({super.key});
+
+  @override
+  State<DriverSplashGate> createState() => _DriverSplashGateState();
+}
+
+class _DriverSplashGateState extends State<DriverSplashGate>
+    with WidgetsBindingObserver {
+  static const Color kPrimary = Color(0xFF880E4F);
+  bool _checking = true;
+  bool _locationAlwaysGranted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkGate();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkGate();
+    }
+  }
+
+  Future<void> _checkGate() async {
+    final ok = await DriverHelpers.hasMandatoryAlwaysLocation();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _locationAlwaysGranted = false;
+        _checking = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _locationAlwaysGranted = true;
+      _checking = true;
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    final driverId = prefs.getString('driver_id') ?? '';
+    if (driverId.isEmpty) {
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+        );
+      }
+      return;
+    }
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('drivers')
+          .doc(driverId)
+          .get();
+      if (!mounted) return;
+      if (!doc.exists) {
+        await prefs.clear();
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+        );
+        return;
+      }
+      final data = doc.data()!;
+      if (data['isApproved'] == true) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DriverDocumentsScreen(driverId: driverId),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFDF8FA),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _checking
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: Image.asset(
+                            'assets/logo.png',
+                            width: 130,
+                            height: 130,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const CircleAvatar(
+                              radius: 55,
+                              backgroundColor: kPrimary,
+                              child: Icon(
+                                Icons.delivery_dining,
+                                size: 60,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        const Text(
+                          'كابتن أسماء المصطفى',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: kPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const CircularProgressIndicator(color: kPrimary),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.location_on,
+                          size: 80,
+                          color: kPrimary,
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'تفعيل الموقع طوال الوقت إلزامي',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: kPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'لضمان وصول الطلبات القريبة إليك وتحديد موقعك بدقة أثناء العمل، يجب منح التطبيق إذن الوصول إلى الموقع (السماح طوال الوقت) وتشغيل الـ GPS.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13.5, color: Colors.black87),
+                        ),
+                        const SizedBox(height: 22),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: kPrimary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            icon: const Icon(Icons.my_location),
+                            label: const Text(
+                              'تفعيل إذن الموقع دائماً للمتابعة',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            onPressed: () async {
+                              await DriverHelpers
+                                  .requestMandatoryDriverPermissions();
+                              await _checkGate();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
