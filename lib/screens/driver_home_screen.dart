@@ -184,10 +184,26 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  bool _isOrderMatchingDriver(Map<String, dynamic> o) {
+    bool _isOrderMatchingDriver(Map<String, dynamic> o) {
     final mySpec = (_driverData['specialty'] ?? 'normal').toString();
     final myGender = (_driverData['gender'] ?? 'male').toString();
     final myVeh = (_driverData['vehicleType'] ?? 'bike').toString();
+    final myAssignedStore = (_driverData['assignedStoreId'] ?? '').toString().trim();
+
+    final orderStoreId = (o['storeId'] ?? '').toString().trim();
+    final storeStatus = (o['storeStatus'] ?? 'ready').toString().trim();
+
+    // 1. إذا كان الكابتن مخصصاً لمتجر/صيدلية محددة من المدير (B2B)
+    if (myAssignedStore.isNotEmpty) {
+      if (orderStoreId != myAssignedStore) return false;
+      if (storeStatus == 'preparing') return false;
+      return true;
+    }
+
+    // 2. إذا كان الكابتن عاماً (غير مخصص لمتجر معين)
+    if (o['isDedicatedB2B'] == true) return false;
+    if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
+
     final sType = (o['serviceType'] ?? 'normal').toString();
     final reqGender = (o['requiredGender'] ?? 'any').toString();
     final reqVeh = (o['vehicleType'] ?? 'bike').toString();
