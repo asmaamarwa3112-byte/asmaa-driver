@@ -1,0 +1,48 @@
+name: Build Asmaa Driver APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Initialize Android & Configure Driver App
+        run: |
+          flutter create --org com.asmaa.driver --project-name asmaa_driver .
+          python3 -c '
+          with open("android/app/build.gradle.kts", "r") as f:
+              gt = f.read()
+          gt = gt.replace("flutter.compileSdkVersion", "37")
+          gt = gt.replace("flutter.minSdkVersion", "23")
+          gt = gt.replace("flutter.targetSdkVersion", "35")
+          with open("android/app/build.gradle.kts", "w") as f:
+              f.write(gt)
+          '
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kabetn-asmaa-elmoustafa-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
