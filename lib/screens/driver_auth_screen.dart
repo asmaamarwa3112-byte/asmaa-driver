@@ -164,9 +164,10 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
           ),
         );
       }
-    } catch (_) {
-      _snack('حدث خطأ في الاتصال، تأكد من الإنترنت', isError: true);
+    } catch (e) {
+      _snack('خطأ: $e', isError: true);
     } finally {
+
       if (mounted) setState(() => _loading = false);
     }
   }
