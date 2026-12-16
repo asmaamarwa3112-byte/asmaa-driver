@@ -117,6 +117,26 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       final d = doc.data()!;
       setState(() => _driverData = d);
     });
+    
+    FirebaseFirestore.instance
+        .collection('orders')
+        .where('driverId', isEqualTo: _driverId)
+        .where('status', isEqualTo: 'cancelled')
+        .snapshots()
+        .listen((snap) {
+      for (final change in snap.docChanges) {
+        if (change.type == DocumentChangeType.added ||
+            change.type == DocumentChangeType.modified) {
+          final data = change.doc.data() ?? {};
+          if (data['cancelledBy'] == 'client') {
+            DriverHelpers.showInstantNotification(
+              'تم إلغاء الطلب من العميل',
+              'قام العميل (${data['clientName'] ?? ''}) بإلغاء الطلب رقم #${change.doc.id.substring(0, 5)}',
+            );
+          }
+        }
+      }
+    });
 
     // تنبيه صوتي فوري عند نزول طلب جديد في تخصص الكابتن
     _newOrdersSub = FirebaseFirestore.instance
@@ -184,23 +204,22 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-    bool _isOrderMatchingDriver(Map<String, dynamic> o) {
+      bool _isOrderMatchingDriver(Map<String, dynamic> o) {
     final mySpec = (_driverData['specialty'] ?? 'normal').toString();
     final myGender = (_driverData['gender'] ?? 'male').toString();
     final myVeh = (_driverData['vehicleType'] ?? 'bike').toString();
-    final myAssignedStore = (_driverData['assignedStoreId'] ?? '').toString().trim();
+    final myAssignedStore =
+        (_driverData['assignedStoreId'] ?? '').toString().trim();
 
     final orderStoreId = (o['storeId'] ?? '').toString().trim();
     final storeStatus = (o['storeStatus'] ?? 'ready').toString().trim();
 
-    // 1. إذا كان الكابتن مخصصاً لمتجر/صيدلية محددة من المدير (B2B)
     if (myAssignedStore.isNotEmpty) {
       if (orderStoreId != myAssignedStore) return false;
       if (storeStatus == 'preparing') return false;
       return true;
     }
 
-    // 2. إذا كان الكابتن عاماً (غير مخصص لمتجر معين)
     if (o['isDedicatedB2B'] == true) return false;
     if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
 
