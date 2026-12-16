@@ -8,9 +8,15 @@ import 'utils/driver_helpers.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp();
-  } catch (_) {}
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyA4355QEY_krkJFE4I8LNCGMAx46dUXDo',
+      appId: '1:234683605477:android:13af30ba90e86197d5cf0c',
+      messagingSenderId: '234683605477',
+      projectId: 'asmaaelmostafa-83880',
+      storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
+    ),
+  );
   try {
     await DriverHelpers.initNotifications();
   } catch (_) {}
