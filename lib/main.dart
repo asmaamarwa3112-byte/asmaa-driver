@@ -8,8 +8,12 @@ import 'utils/driver_helpers.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  await DriverHelpers.initNotifications();
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+  try {
+    await DriverHelpers.initNotifications();
+  } catch (_) {}
   runApp(const AsmaaDriverApp());
 }
 
