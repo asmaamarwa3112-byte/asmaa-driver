@@ -79,8 +79,10 @@ jobs:
               f.write(mt)
           '
 
-      - name: Get dependencies
-        run: flutter pub get
+      - name: Get dependencies & Generate Icon
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
 
       - name: Build APK
         run: flutter build apk --release
@@ -88,5 +90,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: kabetn-asmaa-elmoustafa-apk
+          name: asmaa-driver-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
