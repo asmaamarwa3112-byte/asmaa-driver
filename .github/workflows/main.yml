@@ -27,6 +27,7 @@ jobs:
           flutter create --org com.asmaa.driver --project-name asmaa_driver .
           mkdir -p assets android/app
           if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
+           sed -i 's/com.asmaa.client/com.asmaa.driver/g' android/app/google-services.json
           if [ -f logo.png ]; then cp logo.png assets/logo.png; fi
           if [ -f alert.mp3 ]; then cp alert.mp3 assets/alert.mp3; fi
           python3 -c '
