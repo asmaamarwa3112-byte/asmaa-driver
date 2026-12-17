@@ -815,6 +815,24 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
   // ==================== التبويب 1: الطلبات والعمل + ساعات العمل والبريك ====================
+  Future<void> _manualRefreshTab() async {
+    await DriverHelpers.playClick();
+    await _updateGpsPosition();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getString('driver_id') ?? _driverId;
+      if (id.isNotEmpty) {
+        final snap = await FirebaseFirestore.instance
+            .collection('drivers')
+            .doc(id)
+            .get();
+        if (snap.exists && mounted) {
+          setState(() => _driverData = snap.data() ?? _driverData);
+        }
+      }
+    } catch (_) {}
+  }
+
   Widget _buildWorkAndRadarTab() {
     final bool isOnline = _driverData['isOnline'] == true;
     final bool isOnBreak = _driverData['isOnBreak'] == true;
@@ -1369,15 +1387,23 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ]).snapshots(),
       builder: (context, snap) {
         final docs = snap.data?.docs ?? [];
-        if (docs.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'لا يوجد طلب نشط حالياً لمسح الـ QR Code أو إدخال كود التسليم.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, color: Colors.black54),
-              ),
+         if (docs.isEmpty) {
+          return RefreshIndicator(
+            color: kPrimary,
+            onRefresh: _manualRefreshTab,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 140),
+                Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'لا يوجد طلب نشط حالياً لمسح QR Code أو إدخال كود التسليم.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 15, color: Colors.black54),
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -1385,9 +1411,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         final activeDoc = docs.first;
         final o = activeDoc.data() as Map<String, dynamic>;
 
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+        return RefreshIndicator(
+          color: kPrimary,
+          onRefresh: _manualRefreshTab,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
             const Text(
               'تأكيد تسليم الطلب للعميل',
               textAlign: TextAlign.center,
@@ -1488,6 +1518,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ),
             ),
           ],
+          ),
         );
       },
     );
@@ -1520,8 +1551,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           totalNet += (t - adm);
         }
 
-        return ListView(
-          padding: const EdgeInsets.all(14),
+          return RefreshIndicator(
+          color: kPrimary,
+          onRefresh: _manualRefreshTab,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(14),
           children: [
             Container(
               padding: const EdgeInsets.all(16),
@@ -1589,6 +1624,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               );
             }),
           ],
+          ),
         );
       },
     );
@@ -1615,8 +1651,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             '1. حافظ على تفعيل GPS والموقع طوال فترة العمل.\n2. تأكد من مسح QR Code أو استلام كود PIN قبل تسليم الطلب.\n3. سدد المديونية قبل الوصول للحد الأقصى لضمان استمرار استقبال الطلبات.')
         .toString();
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
+        return RefreshIndicator(
+      color: kPrimary,
+      onRefresh: _manualRefreshTab,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
       children: [
         Container(
           padding: const EdgeInsets.all(16),
@@ -1932,6 +1972,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           },
         ),
       ],
+      ),
     );
   }
 }
