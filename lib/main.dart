@@ -2,16 +2,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'screens/driver_auth_screen.dart';
 import 'screens/driver_home_screen.dart';
 import 'utils/driver_helpers.dart';
+
+const String kCurrentDriverVersion = '1.0.0';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: 'AIzaSyA4355QEY_krkJFE4I8LNCGMAx46dUXDo',
-      appId: '1:234683605477:android:13af30ba90e86197d5cf0c',
+      apiKey: 'AIzaSyA4355QEY_krkJFE410LNC6MAv46dUXDo',
+      appId: '1:234683605477:android:13af30ba90e86397d5cf0c',
       messagingSenderId: '234683605477',
       projectId: 'asmaaelmostafa-83880',
       storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
@@ -78,6 +81,87 @@ class _DriverSplashGateState extends State<DriverSplashGate>
     }
   }
 
+  Future<bool> _checkForceUpdate() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('settings')
+          .doc('app_versions')
+          .get();
+      if (!doc.exists) return false;
+      final data = doc.data() ?? {};
+      final latestVersion =
+          (data['driverVersion'] ?? data['latestDriverVersion'] ?? '')
+              .toString()
+              .trim();
+      final updateUrl =
+          (data['driverUpdateUrl'] ?? data['driverApkUrl'] ?? '')
+              .toString()
+              .trim();
+      final notes = (data['driverUpdateNotes'] ??
+              'يتوفر إصدار جديد من تطبيق الكابتن لتحسين الأداء والأسعار.')
+          .toString();
+
+      if (latestVersion.isNotEmpty &&
+          latestVersion != kCurrentDriverVersion &&
+          updateUrl.isNotEmpty) {
+        if (!mounted) return true;
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => PopScope(
+            canPop: false,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18)),
+                title: const Row(
+                  children: [
+                    Icon(Icons.system_update, color: kPrimary),
+                    SizedBox(width: 8),
+                    Text('تحديث جديد متاح'),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('الإصدار الجديد: $latestVersion',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text(notes),
+                  ],
+                ),
+                actions: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kPrimary,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.download),
+                      label: const Text('تحديث التطبيق الآن'),
+                      onPressed: () async {
+                        final uri = Uri.tryParse(updateUrl);
+                        if (uri != null) {
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> _checkGate() async {
     final ok = await DriverHelpers.hasMandatoryAlwaysLocation();
     if (!mounted) return;
@@ -93,6 +177,9 @@ class _DriverSplashGateState extends State<DriverSplashGate>
       _locationAlwaysGranted = true;
       _checking = true;
     });
+
+    final needsUpdate = await _checkForceUpdate();
+    if (needsUpdate || !mounted) return;
 
     final prefs = await SharedPreferences.getInstance();
     final driverId = prefs.getString('driver_id') ?? '';
@@ -121,6 +208,14 @@ class _DriverSplashGateState extends State<DriverSplashGate>
         return;
       }
       final data = doc.data()!;
+      if (data['isBlocked'] == true) {
+        await prefs.clear();
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+        );
+        return;
+      }
       if (data['isApproved'] == true) {
         Navigator.pushReplacement(
           context,
@@ -149,7 +244,7 @@ class _DriverSplashGateState extends State<DriverSplashGate>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFDF8FA),
+        backgroundColor: const Color(0xFFFFF8FA),
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -209,7 +304,7 @@ class _DriverSplashGateState extends State<DriverSplashGate>
                         ),
                         const SizedBox(height: 10),
                         const Text(
-                          'لضمان وصول الطلبات القريبة إليك وتحديد موقعك بدقة أثناء العمل، يجب منح التطبيق إذن الوصول إلى الموقع (السماح طوال الوقت) وتشغيل الـ GPS.',
+                          'يجب منح التطبيق إذن الوصول إلى الموقع (السماح طوال الوقت) وتشغيل الـ GPS لاستقبال الطلبات وتحديد موقعك بدقة.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 13.5, color: Colors.black87),
                         ),
@@ -249,4 +344,3 @@ class _DriverSplashGateState extends State<DriverSplashGate>
     );
   }
 }
-
