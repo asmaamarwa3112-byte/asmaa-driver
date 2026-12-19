@@ -217,6 +217,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             'driverLat': pos.latitude,
             'driverLng': pos.longitude,
             'driverUpdatedAt': FieldValue.serverTimestamp(),
+            'lastLocationUpdate': FieldValue.serverTimestamp(),          
           });
         }
       }
@@ -362,6 +363,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           'driverLat': _currentLatLng?.latitude,
           'driverLng': _currentLatLng?.longitude,
           'acceptedAt': FieldValue.serverTimestamp(),
+          'lastLocationUpdate': FieldValue.serverTimestamp(),
         });
       });
       _activeOrderId = orderDoc.id;
@@ -824,6 +826,39 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   Widget build(BuildContext context) {
     // شاشة إيقاف الحساب اللحظية لو المدير عمل حظر للكابتن
+      if (_masterCfg['maintenanceMode'] == true) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFFFFF8FA),
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.engineering_rounded, size: 80, color: kPrimary),
+                    SizedBox(height: 16),
+                    Text(
+                      'جاري تحديث النظام لتحسين الخدمة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kPrimary),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'نعمل حالياً على إضافة تحسينات جديدة، سنعود للعمل خلال دقائق قليلة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      }
     if (_driverData['isBlocked'] == true) {
       final reason =
           (_driverData['blockReason'] ?? 'تم إيقاف الحساب مؤقتاً من الإدارة')
