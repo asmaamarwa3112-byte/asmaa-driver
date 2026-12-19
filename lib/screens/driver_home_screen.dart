@@ -482,12 +482,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ((_masterCfg['dailyBonusTarget'] ?? 15) as num).toInt();
     final double bonusAmount =
         ((_masterCfg['dailyBonusAmount'] ?? 50) as num).toDouble();
-    final int currentTodayCount =
-        ((_driverData['todayCompletedCount'] ?? 0) as num).toInt() + 1;
+    final bool isSameBonusDay = (_driverData['todayCompletedDate'] ?? '') == _todayDateKey;
+    final int currentTodayCount = isSameBonusDay
+        ? ((_driverData['todayCompletedCount'] ?? 0) as num).toInt()
+        : 0;
 
     double debtChange = adminShare;
     bool wonBonus = false;
-    if (targetOrders > 0 && currentTodayCount == targetOrders && bonusAmount > 0) {
+    if (targetOrders > 0 && currentTodayCount + 1 == targetOrders) {
       debtChange -= bonusAmount;
       wonBonus = true;
     }
@@ -498,7 +500,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         .update({
       'debtBalance': FieldValue.increment(debtChange),
       'completedOrders': FieldValue.increment(1),
-      'todayCompletedCount': currentTodayCount,
+      'todayCompletedCount': isSameBonusDay ? FieldValue.increment(1) : 1,
+      'todayCompletedDate': _todayDateKey,
     });
 
     // إضافة نقاط مكافآت للعميل
@@ -948,8 +951,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ((_masterCfg['dailyBonusTarget'] ?? 15) as num).toInt();
     final double bonusAmount =
         ((_masterCfg['dailyBonusAmount'] ?? 50) as num).toDouble();
-    final int todayCount =
-        ((_driverData['todayCompletedCount'] ?? 0) as num).toInt();
+    final bool isSameBonusDay = (_driverData['todayCompletedDate'] ?? '') == _todayDateKey;
+    final int todayCount = isSameBonusDay
+        ? ((_driverData['todayCompletedCount'] ?? 0) as num).toInt()
+        : 0;
     final int remainForBonus =
         (targetOrders - todayCount).clamp(0, targetOrders);
 
