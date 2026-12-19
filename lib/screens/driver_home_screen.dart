@@ -80,7 +80,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       setState(() => _masterCfg = cfg);
 
       const int currentBuild = 1;
-      final int minBuild = ((cfg['driverMinBuild'] ?? 1) as num).toInt();
+      final int minBuild = ((cfg['minDriverVersion'] ?? cfg['driverMinBuild'] ?? 1) as num).toInt();
       final String updateUrl = (cfg['driverUpdateUrl'] ?? '').toString();
       if (currentBuild < minBuild && updateUrl.isNotEmpty) {
         showDialog(
