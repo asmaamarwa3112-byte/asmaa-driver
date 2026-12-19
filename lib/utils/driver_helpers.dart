@@ -185,4 +185,19 @@ class DriverHelpers {
       await launchUrl(uri);
     }
   }
+  static Stream<Position> getLiveBackgroundPositionStream() {
+    return Geolocator.getPositionStream(
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 10, // تحديث كل 10 أمتار حركة
+        intervalDuration: const Duration(seconds: 4),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'كابتن أسماء المصطفى متصل الآن',
+          notificationText: 'جاري مشاركة الموقع المباشر لاستقبال وتنفيذ الطلبات',
+          enableWakeLock: true,
+        ),
+      ),
+    );
+  }
+  
 }
