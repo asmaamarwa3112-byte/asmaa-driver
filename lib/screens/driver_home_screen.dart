@@ -37,6 +37,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   StreamSubscription<DocumentSnapshot>? _driverSub;
   StreamSubscription<DocumentSnapshot>? _cfgSub;
   StreamSubscription<QuerySnapshot>? _newOrdersSub;
+  StreamSubscription? _livePosSub;
+  String? _activeOrderId;
+
   final Set<String> _seenOrderIds = {};
   bool _initialOrdersLoaded = false;
 
@@ -169,9 +172,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
     });
 
-    await _updateGpsPosition();
+        await _updateGpsPosition();
+    _startLiveBackgroundTracking();
 
-    // مؤقت تحديث الموقع الحي + حساب ساعات العمل بالثانية
+    // مؤقت حساب ساعات العمل بالثانية //
     _locationAndShiftTimer =
         Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!mounted) return;
@@ -182,7 +186,39 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         final p = await SharedPreferences.getInstance();
         await p.setInt('work_sec_$_todayDateKey', _todayWorkSeconds);
         if (mounted) setState(() {});
-        await _updateGpsPosition();
+      }
+    });
+  }
+
+  void _startLiveBackgroundTracking() {
+    _livePosSub?.cancel();
+    _livePosSub = DriverHelpers.getLiveBackgroundPositionStream().listen((pos) async {
+      final ll = LatLng(pos.latitude, pos.longitude);
+      if (mounted) {
+        setState(() => _currentLatLng = ll);
+      }
+      if (_driverId.isNotEmpty) {
+        final updateMap = {
+          'lat': pos.latitude,
+          'lng': pos.longitude,
+          'lastSeen': FieldValue.serverTimestamp(),
+        };
+        await FirebaseFirestore.instance
+            .collection('drivers')
+            .doc(_driverId)
+            .update(updateMap);
+
+        // تحديث موقع الكابتن داخل الطلب النشط ليراه العميل بث مباشر
+        if (_activeOrderId != null && _activeOrderId!.isNotEmpty) {
+          await FirebaseFirestore.instance
+              .collection('orders')
+              .doc(_activeOrderId)
+              .update({
+            'driverLat': pos.latitude,
+            'driverLng': pos.longitude,
+            'driverUpdatedAt': FieldValue.serverTimestamp(),
+          });
+        }
       }
     });
   }
@@ -204,22 +240,30 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-      bool _isOrderMatchingDriver(Map<String, dynamic> o) {
+  bool _isOrderMatchingDriver(Map<String, dynamic> o) {
     final mySpec = (_driverData['specialty'] ?? 'normal').toString();
     final myGender = (_driverData['gender'] ?? 'male').toString();
     final myVeh = (_driverData['vehicleType'] ?? 'bike').toString();
-    final myAssignedStore =
-        (_driverData['assignedStoreId'] ?? '').toString().trim();
+    final myAssignedStore = (_driverData['assignedStoreId'] ?? '').toString().trim();
 
     final orderStoreId = (o['storeId'] ?? '').toString().trim();
-    final storeStatus = (o['storeStatus'] ?? 'ready').toString().trim();
+    final storeStatus = (o['storeStatus'] ?? 'ready').toString();
 
+    final double? pickupLat = double.tryParse((o['pickupLat'] ?? o['lat'] ?? '').toString());
+    final double? pickupLng = double.tryParse((o['pickupLng'] ?? o['lng'] ?? '').toString());
+
+    // 1. مناديب B2B: عزل تام عن الطلبات العامة + نطاق 500 متر (0.5 كم) من المتجر فقط
     if (myAssignedStore.isNotEmpty) {
       if (orderStoreId != myAssignedStore) return false;
       if (storeStatus == 'preparing') return false;
+      if (_currentLatLng != null && pickupLat != null && pickupLng != null && (pickupLat != 0 || pickupLng != 0)) {
+        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(pickupLat, pickupLng));
+        if (distKm > 0.5) return false;
+      }
       return true;
     }
 
+    // المناديب العامون لا يستقبلون طلبات B2B الحصرية أو التي ما زالت قيد التحضير
     if (o['isDedicatedB2B'] == true) return false;
     if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
 
@@ -229,10 +273,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
     if (reqGender == 'female' && myGender != 'female') return false;
     if (sType != mySpec) return false;
-    if ((mySpec == 'ride' || mySpec == 'banota' || mySpec == 'shipping') &&
-        reqVeh != myVeh) {
-      return false;
+
+    // 2. الطلبات العادية: نطاق 15 كم من نقطة الاستلام
+    if (mySpec == 'normal') {
+      if (_currentLatLng != null && pickupLat != null && pickupLng != null && (pickupLat != 0 || pickupLng != 0)) {
+        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(pickupLat, pickupLng));
+        if (distKm > 15.0) return false;
+      }
     }
+
+    // 3. المشاوير والشحن (وصلني / بنوتة / اشحن لي): زون مفتوح من أي مكان + مطابقة المركبة
+    if (mySpec == 'ride' || mySpec == 'banota' || mySpec == 'shipping') {
+      if (reqVeh != myVeh) return false;
+    }
+
     return true;
   }
 
@@ -707,6 +761,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _cfgSub?.cancel();
     _newOrdersSub?.cancel();
     _locationAndShiftTimer?.cancel();
+    _livePosSub?.cancel();
     _pinInputCtrl.dispose();
     super.dispose();
   }
