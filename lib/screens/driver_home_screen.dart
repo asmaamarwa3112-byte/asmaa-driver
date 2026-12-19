@@ -364,8 +364,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           'acceptedAt': FieldValue.serverTimestamp(),
         });
       });
+      _activeOrderId = orderDoc.id;
       await DriverHelpers.playAlert();
-      _snack('تم قبول الطلب بنجاح! توجه لنقطة الاستلام الآن.');
+      _snack('تم قبول الطلب بنجاح! توجه لنقطة الاستلام الآن');
     } catch (_) {
       _snack('عذراً، سبقك كابتن آخر لقبول هذا الطلب', isError: true);
     }
@@ -376,14 +377,31 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     String nextStatus,
   ) async {
     await DriverHelpers.playClick();
+    final o = orderDoc.data() as Map<String, dynamic>? ?? {};
+
+    // قفل الاستلام بالموقع الجغرافي الفعلي (نطاق 150 متر من نقطة الاستلام)
+    if (nextStatus == 'picked_up' && _currentLatLng != null) {
+      final pLat = double.tryParse((o['pickupLat'] ?? o['lat'] ?? '').toString());
+      final pLng = double.tryParse((o['pickupLng'] ?? o['lng'] ?? '').toString());
+      if (pLat != null && pLng != null && (pLat != 0 || pLng != 0)) {
+        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(pLat, pLng));
+        if (distKm > 0.15) {
+          _snack('يجب التواجد في موقع الاستلام الفعلي لتأكيد الاستلام (${(distKm * 1000).toInt()} متر بعيد)', isError: true);
+          return;
+        }
+      }
+    }
+
     final updates = <String, dynamic>{
       'status': nextStatus,
       'driverLat': _currentLatLng?.latitude,
       'driverLng': _currentLatLng?.longitude,
     };
+
     if (nextStatus == 'arrived_client') {
       updates['arrivedClientAt'] = FieldValue.serverTimestamp();
     }
+
     await orderDoc.reference.update(updates);
     _snack('تم تحديث حالة الطلب بنجاح');
   }
@@ -394,6 +412,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     String? manualPin,
   }) async {
     final o = orderDoc.data() as Map<String, dynamic>;
+
+    // قفل التسليم بالموقع الجغرافي الفعلي (نطاق 150 متر من موقع العميل)
+    if (_currentLatLng != null) {
+      final dLat = double.tryParse((o['dropoffLat'] ?? o['destLat'] ?? '').toString());
+      final dLng = double.tryParse((o['dropoffLng'] ?? o['destLng'] ?? '').toString());
+      if (dLat != null && dLng != null && (dLat != 0 || dLng != 0)) {
+        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(dLat, dLng));
+        if (distKm > 0.15) {
+          _snack('يجب التواجد في موقع التسليم الفعلي لإتمام الطلب (${(distKm * 1000).toInt()} متر بعيد)', isError: true);
+          return;
+        }
+      }
+    }
+
     final expectedPin = (o['deliveryPin'] ?? '').toString().trim();
 
     if (expectedPin.isNotEmpty) {
@@ -405,25 +437,45 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         valid = true;
       }
       if (!valid) {
-        _snack('كود التسليم أو الـ QR Code غير مطابق للطلب!', isError: true);
+        _snack('كود التسليم أو QR Code غير مطابق!', isError: true);
         return;
       }
     }
 
-    final double total =
+    // حساب رسوم الانتظار تلقائياً (100% للمندوب بدون عمولة)
+    double waitingFee = 0.0;
+    int billedWaitMins = 0;
+    final arrivedTs = o['arrivedClientAt'];
+    if (arrivedTs is Timestamp) {
+      final totalWaitMins = DateTime.now().difference(arrivedTs.toDate()).inMinutes;
+      final freeMins = ((_masterCfg['freeWaitMinutes'] ?? 5) as num).toInt();
+      final ratePerMin = ((_masterCfg['waitMinuteFee'] ?? 2) as num).toDouble();
+      if (totalWaitMins > freeMins) {
+        billedWaitMins = totalWaitMins - freeMins;
+        waitingFee = double.parse((billedWaitMins * ratePerMin).toStringAsFixed(2));
+      }
+    }
+
+    final double baseTotal =
         ((o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num)
             .toDouble();
     final double commPercent =
         ((_masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble();
     final double adminShare =
-        double.parse((total * (commPercent / 100)).toStringAsFixed(2));
+        double.parse((baseTotal * (commPercent / 100)).toStringAsFixed(2));
+    final double finalTotal = baseTotal + waitingFee;
+    final double driverNet = (baseTotal - adminShare) + waitingFee;
 
     await orderDoc.reference.update({
       'status': 'completed',
+      'waitingMinutes': billedWaitMins,
+      'waitingFee': waitingFee,
+      'totalPrice': finalTotal,
       'adminCommission': adminShare,
-      'driverNetEarning': total - adminShare,
+      'driverNetEarning': driverNet,
       'completedAt': FieldValue.serverTimestamp(),
     });
+    _activeOrderId = null;
 
     // إضافة نسبة الإدارة للمديونية + زيادة عداد رحلات اليوم للوصول للبونص
     final int targetOrders =
@@ -1062,8 +1114,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               'arrived_client'
             ]).snapshots(),
             builder: (context, activeSnap) {
-              final activeDocs = activeSnap.data?.docs ?? [];
-              if (activeDocs.isEmpty) return const SizedBox.shrink();
+                     final activeDocs = activeSnap.data?.docs ?? [];
+                      if (activeDocs.isEmpty) {
+                        _activeOrderId = null;
+                        return const SizedBox.shrink();
+                      }
+                      _activeOrderId = activeDocs.first.id;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1399,30 +1455,80 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   child: const Text('وصلت عند العميل الآن'),
                 ),
               )
-            else if (st == 'arrived_client')
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green.shade700,
-                    foregroundColor: Colors.white,
+             else if (st == 'arrived_client') ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(hasPin ? Icons.qr_code_scanner : Icons.check),
+                    label: Text(
+                      hasPin
+                          ? 'مسح QR أو إدخال الكود لتسليم الطلب'
+                          : 'إنهاء الرحلة وتحصيل $price ج',
+                    ),
+                    onPressed: () {
+                      if (hasPin) {
+                        setState(() => _tabIndex = 1);
+                      } else {
+                        _completeOrderWithVerification(doc);
+                      }
+                    },
                   ),
-                  icon: Icon(hasPin ? Icons.qr_code_scanner : Icons.check),
-                  label: Text(
-                    hasPin
-                        ? 'مسح QR أو إدخال الكود لتسليم الطلب'
-                        : 'إنهاء الرحلة وتحصيل $price ج',
-                  ),
-                  onPressed: () {
-                    if (hasPin) {
-                      setState(() => _tabIndex = 1);
-                    } else {
-                      _completeOrderWithVerification(doc);
-                    }
-                  },
                 ),
-              ),
-          ],
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                      side: BorderSide(color: Colors.red.shade700),
+                    ),
+                    icon: const Icon(Icons.cancel_outlined, size: 20),
+                    label: const Text('إلغاء العميل بعد الوصول (تعويض للمندوب)'),
+                    onPressed: () async {
+                      final compFee = ((_masterCfg['clientCancelCompensationFee'] ?? 15) as num).toDouble();
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: AlertDialog(
+                            title: const Text('تأكيد إلغاء العميل بعد الوصول'),
+                            content: Text(
+                              'سيتم إلغاء الطلب وإضافة تعويض ($compFee ج) بالكامل إلى رصيد أرباحك الشخصية (100% للمندوب بدون عمولة). هل أنت متأكد؟',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('تراجع'),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('تأكيد التعويض والإلغاء'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (ok == true) {
+                        await doc.reference.update({
+                          'status': 'cancelled',
+                          'cancelledBy': 'client_after_arrival',
+                          'compensationFee': compFee,
+                          'adminCommission': 0.0,
+                          'driverNetEarning': compFee,
+                          'cancelledAt': FieldValue.serverTimestamp(),
+                        });
+                        _activeOrderId = null;
+                        _snack('تم تسجيل إلغاء العميل وإضافة $compFee ج تعويض 100% لك');
+                      }
+                    },
+                  ),
+                ),
+              ],
         ),
       ),
     );
@@ -1584,13 +1690,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       stream: FirebaseFirestore.instance
           .collection('orders')
           .where('driverId', isEqualTo: _driverId)
-          .where('status', isEqualTo: 'completed')
+          .where('status', whereIn: ['completed', 'cancelled'])
           .snapshots(),
       builder: (context, snap) {
         if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator(color: kPrimary));
         }
-        final docs = snap.data!.docs;
+        final docs = snap.data!.docs.where((d) {
+          final m = d.data() as Map<String, dynamic>;
+          return m['status'] == 'completed' || m['cancelledBy'] == 'client_after_arrival';
+        }).toList();
         double totalCash = 0;
         double totalNet = 0;
         double totalAdmin = 0;
@@ -1601,9 +1710,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ((m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num)
                   .toDouble();
           final double adm = ((m['adminCommission'] ?? 0) as num).toDouble();
-          totalCash += t;
+          final double net = ((m['driverNetEarning'] ?? (t - adm)) as num).toDouble();
+          if (m['status'] == 'completed') totalCash += t;
           totalAdmin += adm;
-          totalNet += (t - adm);
+          totalNet += net;
         }
 
           return RefreshIndicator(
