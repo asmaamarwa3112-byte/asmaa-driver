@@ -241,51 +241,53 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  bool _isOrderMatchingDriver(Map<String, dynamic> o) {
+    bool _isOrderMatchingDriver(Map<String, dynamic> o) {
     final mySpec = (_driverData['specialty'] ?? 'normal').toString();
     final myGender = (_driverData['gender'] ?? 'male').toString();
     final myVeh = (_driverData['vehicleType'] ?? 'bike').toString();
-    final myAssignedStore = (_driverData['assignedStoreId'] ?? '').toString().trim();
 
     final orderStoreId = (o['storeId'] ?? '').toString().trim();
     final storeStatus = (o['storeStatus'] ?? 'ready').toString();
-
-    final double? pickupLat = double.tryParse((o['pickupLat'] ?? o['lat'] ?? '').toString());
-    final double? pickupLng = double.tryParse((o['pickupLng'] ?? o['lng'] ?? '').toString());
-
-    // 1. مناديب B2B: عزل تام عن الطلبات العامة + نطاق 500 متر (0.5 كم) من المتجر فقط
-    if (myAssignedStore.isNotEmpty) {
-      if (orderStoreId != myAssignedStore) return false;
-      if (storeStatus == 'preparing') return false;
-      if (_currentLatLng != null && pickupLat != null && pickupLng != null && (pickupLat != 0 || pickupLng != 0)) {
-        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(pickupLat, pickupLng));
-        if (distKm > 0.5) return false;
-      }
-      return true;
-    }
-
-    // المناديب العامون لا يستقبلون طلبات B2B الحصرية أو التي ما زالت قيد التحضير
-    if (o['isDedicatedB2B'] == true) return false;
-    if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
-
-    final sType = (o['serviceType'] ?? 'normal').toString();
-    final reqGender = (o['requiredGender'] ?? 'any').toString();
-    final reqVeh = (o['vehicleType'] ?? 'bike').toString();
+    final String sType = (o['serviceType'] ?? 'normal').toString();
+    final String reqGender = (o['requiredGender'] ?? 'any').toString();
+    final String reqVeh = (o['vehicleType'] ?? 'bike').toString();
 
     if (reqGender == 'female' && myGender != 'female') return false;
     if (sType != mySpec) return false;
 
-    // 2. الطلبات العادية: نطاق 15 كم من نقطة الاستلام
-    if (mySpec == 'normal') {
-      if (_currentLatLng != null && pickupLat != null && pickupLng != null && (pickupLat != 0 || pickupLng != 0)) {
-        final distKm = DriverHelpers.calculateDistanceKm(_currentLatLng!, LatLng(pickupLat, pickupLng));
-        if (distKm > 15.0) return false;
+    final double? pickupLat = double.tryParse((o['pickupLat'] ?? o['lat'] ?? '').toString());
+    final double? pickupLng = double.tryParse((o['pickupLng'] ?? o['lng'] ?? '').toString());
+
+    // 1. المشاوير والشحن (وصلني / بنوتة / اشحن لي): زون مفتوح على مستوى الجمهورية + مطابقة المركبة
+    if (mySpec == 'ride' || mySpec == 'banota' || mySpec == 'shipping') {
+      if (reqVeh != myVeh) return false;
+      return true;
+    }
+
+    // 2. طلبات المتاجر والخدمات العادية (نطاق 15 كم)
+    if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
+
+    if (_currentLatLng != null && pickupLat != null && pickupLng != null) {
+      final distKm = DriverHelpers.calculateDistanceKm(
+        _currentLatLng!,
+        LatLng(pickupLat, pickupLng),
+      );
+      if (distKm > 15.0) return false;
+
+      // فحص تخصيص مناديب B2B (نطاق 500 متر = 0.5 كم فقط)
+      final List<dynamic> b2bDrivers = (o['assignedDrivers'] as List?) ?? [];
+      if (b2bDrivers.isNotEmpty && b2bDrivers.contains(_driverId)) {
+        if (distKm <= 0.5) return true;
       }
     }
 
-    // 3. المشاوير والشحن (وصلني / بنوتة / اشحن لي): زون مفتوح من أي مكان + مطابقة المركبة
-    if (mySpec == 'ride' || mySpec == 'banota' || mySpec == 'shipping') {
-      if (reqVeh != myVeh) return false;
+    // 3. التوجيه لأقرب مندوب فقط (مع فتح الطلب للجميع تلقائياً لو مر دقيقتان بدون قبول)
+    final String targetDriverId = (o['targetDriverId'] ?? '').toString().trim();
+    if (targetDriverId.isNotEmpty && targetDriverId != _driverId) {
+      final createdTs = o['createdAt'] as Timestamp?;
+      if (createdTs == null) return false;
+      final waitedSeconds = DateTime.now().difference(createdTs.toDate()).inSeconds;
+      if (waitedSeconds < 120) return false;
     }
 
     return true;
