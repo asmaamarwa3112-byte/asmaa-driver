@@ -338,7 +338,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   Future<void> _acceptOrder(DocumentSnapshot orderDoc) async {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt = ((_driverData['maxDebt'] ??
+    final double maxDebt = ((_driverData['debtLimit'] ??
+                _driverData['maxDebt'] ??
                 _driverData['customDebtLimit'] ??
                 _masterCfg['maxDriverDebt'] ??
                 100) as num)
@@ -726,6 +727,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       'debtAmount': _driverData['debtBalance'] ?? 0,
       'receiptBase64': base64Encode(bytes),
       'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+     await FirebaseFirestore.instance.collection('admin_notifications').add({
+      'type': 'debt_payment',
+      'title': 'إيصال سداد مديونية جديد',
+      'body': 'الكابتن ${_driverData['name'] ?? ''} رفع إيصال سداد بقيمة ${_driverData['debtBalance'] ?? 0} ج',
+      'driverId': _driverId,
+      'isRead': false,
       'createdAt': FieldValue.serverTimestamp(),
     });
     _snack('تم رفع إيصال السداد للإدارة بنجاح، سيتم تصفير المديونية فور المراجعة');
@@ -1844,7 +1853,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // ==================== التبويب 4: حسابي والدعم ====================
   Widget _buildAccountAndSupportTab() {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt = ((_driverData['maxDebt'] ??
+    final double maxDebt = ((_driverData['debtLimit'] ??
+                _driverData['maxDebt'] ??
                 _driverData['customDebtLimit'] ??
                 _masterCfg['maxDriverDebt'] ??
                 100) as num)
