@@ -907,6 +907,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _newOrdersSub?.cancel();
     _locationAndShiftTimer?.cancel();
     _livePosSub?.cancel();
+    _supportChatSub?.cancel();
+    _orderChatSub?.cancel();
     _pinInputCtrl.dispose();
     super.dispose();
   }
@@ -1538,7 +1540,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             if ((o['details'] ?? '').toString().isNotEmpty)
               Text('التفاصيل: ${o['details']}'),
             const SizedBox(height: 10),
-            _watchDriverOrderChat(doc.id);
+            Builder(builder: (_) { _watchDriverOrderChat(doc.id); return const SizedBox.shrink(); }),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -2315,11 +2317,5 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ],
       ),
     );
-  }
-    @override
-  void dispose() {
-    _supportChatSub?.cancel();
-    _orderChatSub?.cancel();
-    super.dispose();
   }
 }
