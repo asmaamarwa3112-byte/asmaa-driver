@@ -338,7 +338,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   Future<void> _acceptOrder(DocumentSnapshot orderDoc) async {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt = ((_driverData['debtLimit'] ??
+    final double maxDebt = ((_driverData['customMaxDebt'] ??
+                _driverData['debtLimit'] ??
                 _driverData['maxDebt'] ??
                 _driverData['customDebtLimit'] ??
                 _masterCfg['maxDriverDebt'] ??
@@ -729,12 +730,19 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
-     await FirebaseFirestore.instance.collection('admin_notifications').add({
+        await FirebaseFirestore.instance.collection('admin_notifications').add({
       'type': 'debt_payment',
       'title': 'إيصال سداد مديونية جديد',
       'body': 'الكابتن ${_driverData['name'] ?? ''} رفع إيصال سداد بقيمة ${_driverData['debtBalance'] ?? 0} ج',
       'driverId': _driverId,
       'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await FirebaseFirestore.instance.collection('payment_receipts').add({
+      'driverId': _driverId,
+      'driverName': _driverData['name'] ?? '',
+      'amount': _driverData['debtBalance'] ?? 0,
+      'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
     _snack('تم رفع إيصال السداد للإدارة بنجاح، سيتم تصفير المديونية فور المراجعة');
@@ -910,7 +918,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         backgroundColor: Colors.green,
                         foregroundColor: Colors.white,
                       ),
-                      icon: const Icon(Icons.chat),
+             icon: const Icon(Icons.chat),
                       label: const Text('مراسلة الإدارة على واتساب'),
                       onPressed: () => DriverHelpers.openWhatsApp(
                         DriverHelpers.defaultSupportWhatsapp,
@@ -1014,6 +1022,47 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(14),
         children: [
+        StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('driver_notifications')
+          .where('driverId', isEqualTo: _driverId)
+          .where('isRead', isEqualTo: false)
+          .snapshots(),
+      builder: (context, nSnap) {
+        final notes = nSnap.data?.docs ?? [];
+        if (notes.isEmpty) return const SizedBox.shrink();
+        final nd = notes.first;
+        final ndata = nd.data() as Map<String, dynamic>;
+        return Container(
+          margin: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.green.shade50,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.green.shade600),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.verified, color: Colors.green, size: 28),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ndata['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                    Text(ndata['body']?.toString() ?? '', style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => nd.reference.update({'isRead': true}),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
           // بطاقة الحالة + عداد ساعات العمل + زرار البريك
           Container(
             padding: const EdgeInsets.all(14),
@@ -1853,7 +1902,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // ==================== التبويب 4: حسابي والدعم ====================
   Widget _buildAccountAndSupportTab() {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt = ((_driverData['debtLimit'] ??
+    final double maxDebt = ((_driverData['customMaxDebt'] ??
+                _driverData['debtLimit'] ??
                 _driverData['maxDebt'] ??
                 _driverData['customDebtLimit'] ??
                 _masterCfg['maxDriverDebt'] ??
