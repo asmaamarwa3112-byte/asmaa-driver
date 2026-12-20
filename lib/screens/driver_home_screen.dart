@@ -39,7 +39,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   StreamSubscription<QuerySnapshot>? _newOrdersSub;
   StreamSubscription? _livePosSub;
   String? _activeOrderId;
-
+  StreamSubscription<QuerySnapshot>? _supportChatSub;
+  StreamSubscription<QuerySnapshot>? _orderChatSub;
+  String? _lastDriverSupportMsgId;
+  String? _lastDriverOrderMsgId;
+  String? _listeningDriverOrderId;
+  
   final Set<String> _seenOrderIds = {};
   bool _initialOrdersLoaded = false;
 
@@ -53,7 +58,68 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _todayDateKey = '${now.year}_${now.month}_${now.day}';
     _initDriverSession();
   }
+  void _initDriverChatNotifications() {
+    if (_driverId.isEmpty) return;
+    _supportChatSub?.cancel();
+    _supportChatSub = FirebaseFirestore.instance
+        .collection('driver_support/$_driverId/messages')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final doc = snap.docs.first;
+      if (_lastDriverSupportMsgId == null) {
+        _lastDriverSupportMsgId = doc.id;
+        return;
+      }
+      if (doc.id == _lastDriverSupportMsgId) return;
+      _lastDriverSupportMsgId = doc.id;
 
+      final data = doc.data();
+      final sender = (data['sender'] ?? data['senderRole'] ?? '').toString();
+      if (sender != 'driver') {
+        final txt = (data['text'] ?? '').toString();
+        DriverHelpers.showInstantNotification(
+          '📩 رسالة جديدة من الإدارة',
+          txt.isEmpty ? 'أرسلت الإدارة صورة أو رسالة صوتية' : txt,
+        );
+      }
+    });
+  }
+
+  void _watchDriverOrderChat(String orderId) {
+    if (_listeningDriverOrderId == orderId) return;
+    _listeningDriverOrderId = orderId;
+    _lastDriverOrderMsgId = null;
+    _orderChatSub?.cancel();
+    _orderChatSub = FirebaseFirestore.instance
+        .collection('orders/$orderId/messages')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final doc = snap.docs.first;
+      if (_lastDriverOrderMsgId == null) {
+        _lastDriverOrderMsgId = doc.id;
+        return;
+      }
+      if (doc.id == _lastDriverOrderMsgId) return;
+      _lastDriverOrderMsgId = doc.id;
+
+      final data = doc.data();
+      final sender = (data['sender'] ?? data['senderRole'] ?? '').toString();
+      if (sender != 'driver') {
+        final txt = (data['text'] ?? '').toString();
+        DriverHelpers.showInstantNotification(
+          '💬 رسالة جديدة من العميل',
+          txt.isEmpty ? 'أرسل العميل صورة أو رسالة صوتية' : txt,
+        );
+      }
+    });
+  }
+  
   Future<void> _initDriverSession() async {
     final prefs = await SharedPreferences.getInstance();
     _driverId = prefs.getString('driver_id') ?? '';
@@ -109,7 +175,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         );
       }
     });
-
+    _initDriverChatNotifications();
     // استماع لحظي لبيانات الكابتن من المدير (التخصص، الزون، الحظر، المديونية)
     _driverSub = FirebaseFirestore.instance
         .collection('drivers')
@@ -1472,6 +1538,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             if ((o['details'] ?? '').toString().isNotEmpty)
               Text('التفاصيل: ${o['details']}'),
             const SizedBox(height: 10),
+            _watchDriverOrderChat(doc.id);
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -2248,5 +2315,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ],
       ),
     );
+  }
+    @override
+  void dispose() {
+    _supportChatSub?.cancel();
+    _orderChatSub?.cancel();
+    super.dispose();
   }
 }
