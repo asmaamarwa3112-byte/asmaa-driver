@@ -338,8 +338,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   Future<void> _acceptOrder(DocumentSnapshot orderDoc) async {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt =
-        ((_masterCfg['maxDriverDebt'] ?? 100) as num).toDouble();
+    final double maxDebt = ((_driverData['maxDebt'] ??
+                _driverData['customDebtLimit'] ??
+                _masterCfg['maxDriverDebt'] ??
+                100) as num)
+            .toDouble();
     if (debt >= maxDebt) {
       _snack(
         'وصلت للحد الأقصى للمديونية ($maxDebt ج). يرجى سداد المديونية من تبويب حسابي أولاً.',
@@ -1841,8 +1844,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // ==================== التبويب 4: حسابي والدعم ====================
   Widget _buildAccountAndSupportTab() {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
-    final double maxDebt =
-        ((_masterCfg['maxDriverDebt'] ?? 100) as num).toDouble();
+    final double maxDebt = ((_driverData['maxDebt'] ??
+                _driverData['customDebtLimit'] ??
+                _masterCfg['maxDriverDebt'] ??
+                100) as num)
+            .toDouble();
     final String spec = (_driverData['specialty'] ?? 'normal').toString();
     final String veh = (_driverData['vehicleType'] ?? 'bike').toString();
     final String vCash = (_masterCfg['vodafoneCashNumber'] ??
