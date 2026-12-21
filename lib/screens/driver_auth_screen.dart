@@ -138,7 +138,7 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
           'specialty': _specialty,
           'zone': 'يتم التحديد من الإدارة',
           'referralCode': myCode,
-          'invitedByCode': _refCtrl.text.trim().
+          'invitedByCode': _refCtrl.text.trim(),
           'isApproved': false,
           'isOnline': false,
           'isOnBreak': false,
