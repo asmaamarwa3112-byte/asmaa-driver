@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../utils/driver_helpers.dart';
+import 'driver_auth_screen.dart';
 
 class DriverChatScreen extends StatefulWidget {
   final String chatDocPath;
@@ -119,7 +120,8 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
           foregroundColor: Colors.white,
           title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         ),
-        body: SafeArea(
+        body: AsmaaDriverWatermark(
+        child: SafeArea(
           child: Column(
             children: [
               if (_isSending)
@@ -259,6 +261,7 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
