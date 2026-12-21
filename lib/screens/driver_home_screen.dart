@@ -1013,7 +1013,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFFFDF8FA),
-        body: SafeArea(child: pages[_tabIndex]),
+           body: AsmaaDriverWatermark(
+          child: SafeArea(child: pages[_tabIndex]),
+        ),
         bottomNavigationBar: SafeArea(
           child: BottomNavigationBar(
             currentIndex: _tabIndex,
@@ -1334,8 +1336,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 ),
               ),
             )
-          else
-            StreamBuilder<QuerySnapshot>(
+         else if (_activeOrderId != null &&
+            (spec == 'ride' || spec == 'banota'))
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                'لديك مشوار نشط حالياً، أنهِ المشوار أولاً لاستقبال مشاوير جديدة',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: Colors.orange),
+              ),
+            ),
+          )
+        else
+          StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('orders')
                   .where('status', isEqualTo: 'pending')
@@ -2168,7 +2182,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 color: Colors.white,
                 child: QrImageView(
                   data:
-                      'ASMAA_DRIVER_REF:${_driverData['referralCode'] ?? _driverId}',
+                 '${_driverData['referralCode'] ?? 'Asmaa_Elmostafa_3112${_driverId.length >= 4 ? _driverId.substring(_driverId.length - 4) : _driverId}'}',
                   version: QrVersions.auto,
                   size: 130,
                 ),
