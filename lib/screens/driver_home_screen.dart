@@ -238,9 +238,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
     });
 
-        await _updateGpsPosition();
+    await _updateGpsPosition();
     _startLiveBackgroundTracking();
-
+    DriverHelpers.startSilentMinuteTracker(_driverId);
+    await DriverHelpers.logDriverActivity(action: 'فتح تطبيق الكابتن');
+    
     // مؤقت حساب ساعات العمل بالثانية //
     _locationAndShiftTimer =
         Timer.periodic(const Duration(seconds: 5), (_) async {
@@ -307,99 +309,48 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-    bool _isOrderMatchingDriver(Map<String, dynamic> o) {
+  bool _isOrderMatchingDriver(Map<String, dynamic> o) {
     final mySpec = (_driverData['specialty'] ?? 'normal').toString();
     final myGender = (_driverData['gender'] ?? 'male').toString();
     final myVeh = (_driverData['vehicleType'] ?? 'bike').toString();
+    final bool isB2BOnly = _driverData['isB2BOnly'] == true;
 
     final orderStoreId = (o['storeId'] ?? '').toString().trim();
     final storeStatus = (o['storeStatus'] ?? 'ready').toString();
     final String sType = (o['serviceType'] ?? 'normal').toString();
     final String reqGender = (o['requiredGender'] ?? 'any').toString();
     final String reqVeh = (o['vehicleType'] ?? 'bike').toString();
+    final List<dynamic> b2bDrivers = (o['assignedDrivers'] as List?) ?? [];
 
     if (reqGender == 'female' && myGender != 'female') return false;
+
+    // مناديب B2B يستلمون أوردرات متاجرهم فقط ولا يستلمون أوردرات عامة
+    if (isB2BOnly) {
+      return b2bDrivers.contains(_driverId);
+    }
+    if (b2bDrivers.isNotEmpty && !b2bDrivers.contains(_driverId)) {
+      return false;
+    }
+
     if (sType != mySpec) return false;
 
-    final double? pickupLat = double.tryParse((o['pickupLat'] ?? o['lat'] ?? '').toString());
-    final double? pickupLng = double.tryParse((o['pickupLng'] ?? o['lng'] ?? '').toString());
-
-    // 1. المشاوير والشحن (وصلني / بنوتة / اشحن لي): زون مفتوح على مستوى الجمهورية + مطابقة المركبة
     if (mySpec == 'ride' || mySpec == 'banota' || mySpec == 'shipping') {
       if (reqVeh != myVeh) return false;
       return true;
     }
 
-    // 2. طلبات المتاجر والخدمات العادية (نطاق 15 كم)
     if (orderStoreId.isNotEmpty && storeStatus == 'preparing') return false;
 
-    if (_currentLatLng != null && pickupLat != null && pickupLng != null) {
-      final distKm = DriverHelpers.calculateDistanceKm(
-        _currentLatLng!,
-        LatLng(pickupLat, pickupLng),
-      );
-      if (distKm > 15.0) return false;
-
-      // فحص تخصيص مناديب B2B (نطاق 500 متر = 0.5 كم فقط)
-      final List<dynamic> b2bDrivers = (o['assignedDrivers'] as List?) ?? [];
-      if (b2bDrivers.isNotEmpty && b2bDrivers.contains(_driverId)) {
-        if (distKm <= 0.5) return true;
-      }
-    }
-
-    // 3. التوجيه لأقرب مندوب فقط (مع فتح الطلب للجميع تلقائياً لو مر دقيقتان بدون قبول)
+    // التوجيه لأقرب مندوب مع فتح الطلب للجميع لو مر 90 ثانية بدون قبول
     final String targetDriverId = (o['targetDriverId'] ?? '').toString().trim();
     if (targetDriverId.isNotEmpty && targetDriverId != _driverId) {
       final createdTs = o['createdAt'] as Timestamp?;
       if (createdTs == null) return false;
       final waitedSeconds = DateTime.now().difference(createdTs.toDate()).inSeconds;
-      if (waitedSeconds < 120) return false;
+      if (waitedSeconds < 90) return false;
     }
 
     return true;
-  }
-
-  String _formatDuration(int totalSeconds) {
-    final h = (totalSeconds ~/ 3600).toString().padLeft(2, '0');
-    final m = ((totalSeconds % 3600) ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
-
-  String _specialtyLabel(String code) {
-    switch (code) {
-      case 'ride':
-        return 'وصلني مشوار';
-      case 'banota':
-        return 'مشوار بنوتة';
-      case 'shipping':
-        return 'اشحن أي حاجة';
-      default:
-        return 'توصيل طلبات';
-    }
-  }
-
-  String _vehicleLabel(String code) {
-    switch (code) {
-      case 'car':
-        return 'سيارة مكيفة';
-      case 'tricycle':
-        return 'تروسيكل نقل';
-      case 'truck':
-        return 'عربية نقل / ربع نقل';
-      default:
-        return 'دراجة بخارية / موتوسيكل';
-    }
-  }
-
-  void _snack(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
-      ),
-    );
   }
 
   Future<void> _acceptOrder(DocumentSnapshot orderDoc) async {
@@ -441,6 +392,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
       _activeOrderId = orderDoc.id;
       await DriverHelpers.playAlert();
+      await DriverHelpers.logDriverActivity(
+        action: 'قبل أوردر جديد',
+        details: 'العميل: ${orderDoc['clientName'] ?? ''}',
+      );
+      
       _snack('تم قبول الطلب بنجاح! توجه لنقطة الاستلام الآن');
     } catch (_) {
       _snack('عذراً، سبقك كابتن آخر لقبول هذا الطلب', isError: true);
@@ -590,7 +546,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           .set({'points': FieldValue.increment(ptsPerOrder)},
               SetOptions(merge: true));
     }
-
+    await DriverHelpers.logDriverActivity(
+      action: 'أتم تسليم أوردر بنجاح',
+      details: 'العميل: ${o['clientName'] ?? ''} | المبلغ: ${finalTotal.toInt()} ج',
+    );
     _pinInputCtrl.clear();
     setState(() => _scannerOpen = false);
     await DriverHelpers.playAlert();
@@ -902,6 +861,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   @override
   void dispose() {
+    DriverHelpers.logDriverActivity(action: 'أغلق تطبيق الكابتن');
     _driverSub?.cancel();
     _cfgSub?.cancel();
     _newOrdersSub?.cancel();
@@ -1186,6 +1146,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                           'isOnline': val,
                           if (!val) 'isOnBreak': false,
                         });
+                        await DriverHelpers.logDriverActivity(
+                          action: val ? 'بدأ العمل (متصل الآن)' : 'أنهى العمل (أوفلاين)',
+                        );
                         if (val) await _updateGpsPosition();
                       },
                     ),
@@ -1227,12 +1190,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                           isOnBreak ? 'إنهاء البريك' : 'بريك / راحة',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        onPressed: () async {
+                         onPressed: () async {
                           await DriverHelpers.playClick();
+                          final nextBreak = !isOnBreak;
                           await FirebaseFirestore.instance
                               .collection('drivers')
                               .doc(_driverId)
-                              .update({'isOnBreak': !isOnBreak});
+                              .update({'isOnBreak': nextBreak});
+                          await DriverHelpers.logDriverActivity(
+                            action: nextBreak ? 'بدأ استراحة (بريك)' : 'أنهى البريك وعاد للعمل',
+                          );
                         },
                       ),
                   ],
@@ -2038,7 +2005,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 'المركبة: ${_vehicleLabel(veh)} | الزون: ${_driverData['zone'] ?? 'عام'}',
               ),
               Text(
-                'كود الدعوة الخاص بك: ${_driverData['referralCode'] ?? ''}',
+                'كود الدعوة الخاص بك: ${(_driverData['referralCode'] ?? '').toString().startsWith('Asmaa_') ? _driverData['referralCode'] : 'Asmaa_Elmostafa_3112${_driverId.length >= 4 ? _driverId.substring(_driverId.length - 4) : _driverId}'}',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: kPrimary,
