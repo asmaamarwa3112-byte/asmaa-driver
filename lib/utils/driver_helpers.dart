@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class DriverHelpers {
@@ -15,6 +18,7 @@ class DriverHelpers {
   static final AudioPlayer _player = AudioPlayer();
   static final FlutterLocalNotificationsPlugin _notifs =
       FlutterLocalNotificationsPlugin();
+  static Timer? _silentMinuteTimer;
 
   static Future<void> initNotifications() async {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -114,7 +118,74 @@ class DriverHelpers {
     }
   }
 
-  static double calculateDistanceKm(LatLng a, LatLng b) {
+  /// تتبع صامت كل دقيقة (60 ثانية) بدون أي إشعار علوي للكابتن
+  static void startSilentMinuteTracker(String driverId) {
+    if (driverId.isEmpty) return;
+    _silentMinuteTimer?.cancel();
+
+    Future<void> pushLoc() async {
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+        ).timeout(const Duration(seconds: 12));
+        await FirebaseFirestore.instance.collection('drivers').doc(driverId).set({
+          'lat': pos.latitude,
+          'lng': pos.longitude,
+          'lastSeen': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {}
+    }
+
+    pushLoc();
+    _silentMinuteTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      pushLoc();
+    });
+  }
+
+  /// تسجيل جدول أعمال الكابتن اليومي + إرسال ملخص فوري للمدير
+  static Future<void> logDriverActivity({
+    required String action,
+    String? details,
+    bool notifyAdmin = true,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final driverId = prefs.getString('driver_id') ?? '';
+      final driverName = prefs.getString('driver_name') ?? 'كابتن';
+      final driverPhone = prefs.getString('driver_phone') ?? driverId;
+      if (driverId.isEmpty) return;
+
+      final now = DateTime.now();
+      final dateKey = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+      final db = FirebaseFirestore.instance;
+      await db
+          .collection('drivers')
+          .doc(driverId)
+          .collection('daily_logs')
+          .add({
+        'driverId': driverId,
+        'driverName': driverName,
+        'action': action,
+        'details': details ?? '',
+        'dateKey': dateKey,
+        'timeStr': timeStr,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (notifyAdmin) {
+        await db.collection('admin_live_alerts').add({
+          'type': 'driver_activity',
+          'title': 'نشاط كابتن: $driverName ($timeStr)',
+          'body': '$action${details != null && details.isNotEmpty ? ' - $details' : ''} ($driverPhone)',
+          'userId': driverId,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (_) {}
+  }
+    static double calculateDistanceKm(LatLng a, LatLng b) {
     const d = Distance();
     final meters = d.as(LengthUnit.Meter, a, b);
     return double.parse((meters / 1000.0).toStringAsFixed(2));
@@ -185,19 +256,14 @@ class DriverHelpers {
       await launchUrl(uri);
     }
   }
+
   static Stream<Position> getLiveBackgroundPositionStream() {
     return Geolocator.getPositionStream(
       locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 10, // تحديث كل 10 أمتار حركة
-        intervalDuration: const Duration(seconds: 4),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'كابتن أسماء المصطفى متصل الآن',
-          notificationText: 'جاري مشاركة الموقع المباشر لاستقبال وتنفيذ الطلبات',
-          enableWakeLock: true,
-        ),
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 15,
+        intervalDuration: const Duration(seconds: 60),
       ),
     );
   }
-  
 }
