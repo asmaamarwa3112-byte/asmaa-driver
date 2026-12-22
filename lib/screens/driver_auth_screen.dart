@@ -135,7 +135,8 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
           'gender': _gender,
           'vehicleType': _vehicleType,
           'plateNumber': _plateCtrl.text.trim(),
-          'specialty': _specialty,
+          'specialty': _specialty == 'b2b_only' ? 'normal' : _specialty,
+          'isB2BOnly': _specialty == 'b2b_only',
           'zone': 'يتم التحديد من الإدارة',
           'referralCode': myCode,
           'invitedByCode': _refCtrl.text.trim(),
@@ -149,7 +150,13 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
           'completedOrders': 0,
           'createdAt': FieldValue.serverTimestamp(),
         });
-
+       await FirebaseFirestore.instance.collection('admin_live_alerts').add({
+          'type': 'new_driver',
+          'title': 'تسجيل كابتن جديد: $name',
+          'body': 'الهاتف: $phone | التخصص: $_specialty',
+          'userId': phone,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('driver_id', phone);
         await prefs.setString('driver_name', name);
@@ -375,6 +382,13 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
                     value: 'shipping',
                     groupValue: _specialty,
                     title: const Text('اشحن أي حاجة (نقل بضائع وأغراض)'),
+                    onChanged: (v) => setState(() => _specialty = v!),
+                  ),
+                 RadioListTile<String>(
+                    activeColor: Colors.indigo,
+                    value: 'b2b_only',
+                    groupValue: _specialty,
+                    title: const Text('مندوب متاجر وصيدليات B2B فقط'),
                     onChanged: (v) => setState(() => _specialty = v!),
                   ),
                   const SizedBox(height: 8),
