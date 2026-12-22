@@ -182,7 +182,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         .doc(_driverId)
         .snapshots()
         .listen((doc) {
-      if (!doc.exists || !mounted) return;
+      if (!mounted) return;
+      if (!doc.exists) {
+        SharedPreferences.getInstance().then((p) => p.clear());
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+          (_) => false,
+        );
+        return;
+      }
+
       final d = doc.data()!;
       setState(() => _driverData = d);
     });
@@ -352,7 +362,50 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
     return true;
   }
+  String _formatDuration(int totalSeconds) {
+    final h = (totalSeconds ~/ 3600).toString().padLeft(2, '0');
+    final m = ((totalSeconds % 3600) ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$h:$m:$s';
+  }
 
+  String _specialtyLabel(String code) {
+    switch (code) {
+      case 'ride':
+        return 'وصلني مشوار';
+      case 'banota':
+        return 'مشوار بنوتة';
+      case 'shipping':
+        return 'اشحن أي حاجة';
+      default:
+        return 'توصيل طلبات';
+    }
+  }
+
+  String _vehicleLabel(String code) {
+    switch (code) {
+      case 'car':
+        return 'سيارة مكيفة';
+      case 'tricycle':
+        return 'تروسيكل نقل';
+      case 'truck':
+        return 'عربية نقل / ربع نقل';
+      default:
+        return 'دراجة بخارية / موتوسيكل';
+    }
+  }
+
+  void _snack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+      ),
+    );
+  }
+
+  
   Future<void> _acceptOrder(DocumentSnapshot orderDoc) async {
     final double debt = ((_driverData['debtBalance'] ?? 0) as num).toDouble();
     final double maxDebt = ((_driverData['customMaxDebt'] ??
