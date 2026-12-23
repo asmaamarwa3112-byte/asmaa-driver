@@ -165,8 +165,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     backgroundColor: kPrimary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () =>
-                      DriverHelpers.openWhatsApp('SHARE_ONLY', updateUrl),
+                  onPressed: () => launchUrl(Uri.parse(updateUrl), mode: LaunchMode.externalApplication),
                   child: const Text('تحديث الآن'),
                 ),
               ],
