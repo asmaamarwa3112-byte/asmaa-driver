@@ -2187,27 +2187,66 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
-            children: [
-              const Text(
-                'شارك تطبيق أسماء المصطفى مع العملاء (QR)',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: kPrimary,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(8),
-                color: Colors.white,
-                child: QrImageView(
-                  data:
-                 '${_driverData['referralCode'] ?? 'Asmaa_Elmostafa_3112${_driverId.length >= 4 ? _driverId.substring(_driverId.length - 4) : _driverId}'}',
-                  version: QrVersions.auto,
-                  size: 130,
-                ),
-              ),
-            ],
+                      children: [
+                        const Text(
+                          'شارك تطبيقات أسماء المصطفى (QR)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: kPrimary,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  color: Colors.white,
+                                  child: QrImageView(
+                                    data: (_masterCfg['clientUpdateUrl'] ??
+                                            'https://google.com')
+                                        .toString(),
+                                    version: QrVersions.auto,
+                                    size: 110,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'تطبيق العميل',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12),
+                                ),
+                              ],
+                            ),
+                            Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  color: Colors.white,
+                                  child: QrImageView(
+                                    data: (_masterCfg['driverUpdateUrl'] ??
+                                            'https://drive.google.com/file/d/1YpJL00Csc-6UMeM9RfQ3xDXGI1ssZaPO/view?usp=drivesdk')
+                                        .toString(),
+                                    version: QrVersions.auto,
+                                    size: 110,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'تطبيق الكابتن',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
           ),
         ),
         const SizedBox(height: 12),
