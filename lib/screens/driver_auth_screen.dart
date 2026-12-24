@@ -76,6 +76,11 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
           return;
         }
         final d = doc.data()!;
+        if (d['isBlocked'] == true) {
+       _snack('هذا الحساب محظور من الإدارة ولا يمكنه الدخول', isError: true);
+       return;
+             }
+        
         if (d['passwordHash'] != _hashPass(pass)) {
           _snack('كلمة المرور غير صحيحة', isError: true);
           return;
@@ -540,21 +545,33 @@ class _DriverDocumentsScreenState extends State<DriverDocumentsScreen> {
               body: Center(child: CircularProgressIndicator(color: kPrimary)),
             );
           }
-          final d = (snap.data!.data() as Map<String, dynamic>?) ?? {};
-          if (d['isApproved'] == true) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
-                );
-              }
-            });
-          }
+     final docExists = snap.data?.exists ?? false;
+     final d = (snap.data?.data() as Map<String, dynamic>?) ?? {};
+     if (!docExists || d['isBlocked'] == true) {
+       WidgetsBinding.instance.addPostFrameCallback((_) async {
+         final prefs = await SharedPreferences.getInstance();
+         await prefs.clear();
+         if (mounted) {
+           Navigator.pushReplacement(
+             context,
+             MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+           );
+         }
+       });
+       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+     }
+     if (d['isApproved'] == true) {
+       WidgetsBinding.instance.addPostFrameCallback((_) {
+         if (mounted) {
+           Navigator.pushReplacement(
+             context,
+             MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
+           );
+         }
+       });
+     }
 
-          final spec = (d['specialty'] ?? 'normal').toString();
-          final needsDrivingLicense =
-              spec == 'ride' || spec == 'banota' || spec == 'shipping';
+     const bool needsDrivingLicense = true;
 
           return Scaffold(
             backgroundColor: const Color(0xFFFDF8FA),
