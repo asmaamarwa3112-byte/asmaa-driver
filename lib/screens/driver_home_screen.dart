@@ -816,6 +816,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       'isRead': false,
       'createdAt': FieldValue.serverTimestamp(),
     });
+        await FirebaseFirestore.instance.collection('admin_notifications').add({
+      'type': 'debt_payment',
+      'title': 'إيصال سداد مديونية جديد 💸',
+      'body': 'الكابتن ${_driverData['name'] ?? ''} رفع إيصال سداد بقيمة ${_driverData['debtBalance'] ?? 0} ج.م',
+      'driverId': _driverId,
+      'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
     await FirebaseFirestore.instance.collection('payment_receipts').add({
       'driverId': _driverId,
       'driverName': _driverData['name'] ?? '',
@@ -2115,15 +2123,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 ),
                 icon: const Icon(Icons.badge),
                 label: const Text('تحديث المركبة والرخص'),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          DriverDocumentsScreen(driverId: _driverId),
-                    ),
-                  );
-                },
+                     onPressed: () async {
+                        await FirebaseFirestore.instance
+                            .collection('drivers')
+                            .doc(_driverId)
+                            .update({'isApproved': false});
+                        if (!mounted) return;
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                DriverDocumentsScreen(driverId: _driverId),
+                          ),
+                        );
+                      },
               ),
             ],
           ),
