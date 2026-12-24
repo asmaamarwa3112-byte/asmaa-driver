@@ -808,7 +808,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
-        await FirebaseFirestore.instance.collection('admin_notifications').add({
+      await FirebaseFirestore.instance.collection('admin_live_alerts').add({
       'type': 'debt_payment',
       'title': 'إيصال سداد مديونية جديد',
       'body': 'الكابتن ${_driverData['name'] ?? ''} رفع إيصال سداد بقيمة ${_driverData['debtBalance'] ?? 0} ج',
