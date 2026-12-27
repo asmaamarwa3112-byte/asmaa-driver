@@ -291,7 +291,6 @@ class _DriverSplashGateState extends State<DriverSplashGate>
                           style: TextStyle(fontSize: 13.5, color: Colors.black87),
                         ),
                         const SizedBox(height: 22),
-                        SizedBox(
                           width: double.infinity,
                           height: 50,
                           child: ElevatedButton.icon(
