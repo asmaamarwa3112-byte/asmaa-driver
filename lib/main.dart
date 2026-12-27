@@ -7,14 +7,14 @@ import 'screens/driver_auth_screen.dart';
 import 'screens/driver_home_screen.dart';
 import 'utils/driver_helpers.dart';
 
-const String kCurrentDriverVersion = '1.0.0';
+const int kCurrentDriverBuild = 2;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: 'AIzaSyA4355QEY_krkJFE410LNC6MAv46dUXDo',
-      appId: '1:234683605477:android:13af30ba90e86397d5cf0c',
+      apiKey: 'AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo',
+      appId: '1:234683605477:android:13af300b90c86197d5cf0c',
       messagingSenderId: '234683605477',
       projectId: 'asmaaelmostafa-83880',
       storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
@@ -59,7 +59,6 @@ class _DriverSplashGateState extends State<DriverSplashGate>
     with WidgetsBindingObserver {
   static const Color kPrimary = Color(0xFF880E4F);
   bool _checking = true;
-  bool _locationAlwaysGranted = false;
 
   @override
   void initState() {
@@ -84,26 +83,18 @@ class _DriverSplashGateState extends State<DriverSplashGate>
   Future<bool> _checkForceUpdate() async {
     try {
       final doc = await FirebaseFirestore.instance
-          .collection('settings')
-          .doc('app_versions')
+          .collection('app_config')
+          .doc('master')
           .get();
       if (!doc.exists) return false;
       final data = doc.data() ?? {};
-      final latestVersion =
-          (data['driverVersion'] ?? data['latestDriverVersion'] ?? '')
-              .toString()
-              .trim();
-      final updateUrl =
-          (data['driverUpdateUrl'] ?? data['driverApkUrl'] ?? '')
-              .toString()
-              .trim();
-      final notes = (data['driverUpdateNotes'] ??
-              'يتوفر إصدار جديد من تطبيق الكابتن لتحسين الأداء والأسعار.')
-          .toString();
+      final int minBuild =
+          ((data['minDriverVersion'] ?? data['driverMinBuild'] ?? 1) as num)
+              .toInt();
+      final String updateUrl =
+          (data['driverUpdateUrl'] ?? '').toString().trim();
 
-      if (latestVersion.isNotEmpty &&
-          latestVersion != kCurrentDriverVersion &&
-          updateUrl.isNotEmpty) {
+      if (kCurrentDriverBuild < minBuild && updateUrl.isNotEmpty) {
         if (!mounted) return true;
         await showDialog(
           context: context,
@@ -119,18 +110,11 @@ class _DriverSplashGateState extends State<DriverSplashGate>
                   children: [
                     Icon(Icons.system_update, color: kPrimary),
                     SizedBox(width: 8),
-                    Text('تحديث جديد متاح'),
+                    Text('تحديث إجباري متاح'),
                   ],
                 ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('الإصدار الجديد: $latestVersion',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text(notes),
-                  ],
+                content: const Text(
+                  'يتوفر إصدار جديد من تطبيق كابتن أسماء المصطفى، يجب التحديث الآن فوق النسخة الحالية للمتابعة.',
                 ),
                 actions: [
                   SizedBox(
@@ -167,14 +151,12 @@ class _DriverSplashGateState extends State<DriverSplashGate>
     if (!mounted) return;
     if (!ok) {
       setState(() {
-        _locationAlwaysGranted = false;
         _checking = false;
       });
       return;
     }
 
     setState(() {
-      _locationAlwaysGranted = true;
       _checking = true;
     });
 
@@ -317,6 +299,7 @@ class _DriverSplashGateState extends State<DriverSplashGate>
                               backgroundColor: kPrimary,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
+                              shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
@@ -343,4 +326,5 @@ class _DriverSplashGateState extends State<DriverSplashGate>
       ),
     );
   }
-}
+                        }
+                        
