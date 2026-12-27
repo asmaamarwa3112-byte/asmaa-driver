@@ -290,14 +290,14 @@ class _DriverSplashGateState extends State<DriverSplashGate>
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 13.5, color: Colors.black87),
                         ),
-                        const SizedBox(height: 22),
+                                                const SizedBox(height: 22),
+                        SizedBox(
                           width: double.infinity,
                           height: 50,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: kPrimary,
                               foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
