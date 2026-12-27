@@ -194,6 +194,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
 
       final d = doc.data()!;
+      if (d['isBlocked'] == true) {
+        SharedPreferences.getInstance().then((p) => p.clear());
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+          (_) => false,
+        );
+        return;
+      }
       setState(() => _driverData = d);
     });
     
@@ -339,7 +348,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       return b2bDrivers.contains(_driverId);
     }
     if (b2bDrivers.isNotEmpty && !b2bDrivers.contains(_driverId)) {
-      return false;
+      final createdTs = o['createdAt'] as Timestamp?;
+      if (createdTs == null) return false;
+      final waitedSeconds = DateTime.now().difference(createdTs.toDate()).inSeconds;
+      if (waitedSeconds < 120) return false;
     }
 
     if (sType != mySpec) return false;
@@ -526,14 +538,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
     }
 
+    final String sType = (o['serviceType'] ?? 'normal').toString();
+    final String veh = (o['vehicleType'] ?? 'bike').toString();
+    final String prefix = (sType == 'ride' || sType == 'banota') ? sType : (sType == 'shipping' ? 'ship' : 'normal');
+
     // حساب رسوم الانتظار تلقائياً (100% للمندوب بدون عمولة)
     double waitingFee = 0.0;
     int billedWaitMins = 0;
     final arrivedTs = o['arrivedClientAt'];
     if (arrivedTs is Timestamp) {
       final totalWaitMins = DateTime.now().difference(arrivedTs.toDate()).inMinutes;
-      final freeMins = ((_masterCfg['freeWaitMinutes'] ?? 5) as num).toInt();
-      final ratePerMin = ((_masterCfg['waitMinuteFee'] ?? 2) as num).toDouble();
+      final int freeMins = ((_masterCfg['${prefix}FreeWait'] ?? _masterCfg['freeWaitMinutes'] ?? 5) as num).toInt();
+      final double ratePerMin = (prefix == 'ride' || prefix == 'banota')
+          ? ((_masterCfg['${prefix}${veh == 'car' ? 'Car' : 'Moto'}WaitRate'] ?? _masterCfg['waitMinuteFee'] ?? 2) as num).toDouble()
+          : ((_masterCfg['${prefix}WaitRate'] ?? _masterCfg['waitMinuteFee'] ?? 2) as num).toDouble();
       if (totalWaitMins > freeMins) {
         billedWaitMins = totalWaitMins - freeMins;
         waitingFee = double.parse((billedWaitMins * ratePerMin).toStringAsFixed(2));
@@ -541,14 +559,21 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
 
     final double baseTotal =
-        ((o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num)
-            .toDouble();
-    final double commPercent =
-        ((_masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble();
+        ((o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num).toDouble();
+    final double deliveryOnly =
+        ((o['deliveryFee'] ?? o['baseDeliveryFee'] ?? baseTotal) as num).toDouble();
+    final double tipAmount = ((o['tipAmount'] ?? 0) as num).toDouble();
+
+    final double commPercent = (prefix == 'ride' || prefix == 'banota')
+        ? ((_masterCfg['${prefix}${veh == 'car' ? 'Car' : 'Moto'}CommPct'] ?? _masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble()
+        : (prefix == 'ship'
+            ? ((_masterCfg['shipCommPct'] ?? _masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble()
+            : ((_masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble());
+
     final double adminShare =
-        double.parse((baseTotal * (commPercent / 100)).toStringAsFixed(2));
+        double.parse((deliveryOnly * (commPercent / 100)).toStringAsFixed(2));
     final double finalTotal = baseTotal + waitingFee;
-    final double driverNet = (baseTotal - adminShare) + waitingFee;
+    final double driverNet = (deliveryOnly - adminShare) + tipAmount + waitingFee;
 
     await orderDoc.reference.update({
       'status': 'completed',
@@ -2397,6 +2422,43 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
                 (_) => false,
               );
+            }
+          },
+        ),
+       const SizedBox(height: 10),
+        TextButton.icon(
+          icon: const Icon(Icons.delete_forever, color: Colors.grey),
+          label: const Text('حذف حساب الكابتن نهائياً', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          onPressed: () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => Directionality(
+                textDirection: TextDirection.rtl,
+                child: AlertDialog(
+                  title: const Text('تأكيد حذف الحساب'),
+                  content: const Text('هل أنت متأكد من حذف حسابك نهائياً؟ سيتم مسح بياناتك ولا يمكن التراجع.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('حذف نهائي'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+            if (ok == true) {
+              await FirebaseFirestore.instance.collection('drivers').doc(_driverId).delete();
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.clear();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DriverAuthScreen()),
+                  (_) => false,
+                );
+              }
             }
           },
         ),
