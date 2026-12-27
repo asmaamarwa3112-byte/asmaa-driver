@@ -351,50 +351,67 @@ class _DriverAuthScreenState extends State<DriverAuthScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'اختر تخصص عملك (تخصص واحد فقط إجباري):',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: kPrimary,
-                      fontSize: 14,
-                    ),
-                  ),
-                  RadioListTile<String>(
-                    activeColor: kPrimary,
-                    value: 'normal',
-                    groupValue: _specialty,
-                    title: const Text('توصيل طلبات (مطاعم / صيدليات / سوبرماركت)'),
-                    onChanged: (v) => setState(() => _specialty = v!),
-                  ),
-                  RadioListTile<String>(
-                    activeColor: kPrimary,
-                    value: 'ride',
-                    groupValue: _specialty,
-                    title: const Text('وصلني مشوار (توصيل أفراد)'),
-                    onChanged: (v) => setState(() => _specialty = v!),
-                  ),
-                  if (_gender == 'female')
-                    RadioListTile<String>(
-                      activeColor: kAccent,
-                      value: 'banota',
-                      groupValue: _specialty,
-                      title: const Text('مشوار بنوتة (للسيدات فقط)'),
-                      onChanged: (v) => setState(() => _specialty = v!),
-                    ),
-                  RadioListTile<String>(
-                    activeColor: kPrimary,
-                    value: 'shipping',
-                    groupValue: _specialty,
-                    title: const Text('اشحن أي حاجة (نقل بضائع وأغراض)'),
-                    onChanged: (v) => setState(() => _specialty = v!),
-                  ),
-                 RadioListTile<String>(
-                    activeColor: Colors.indigo,
-                    value: 'b2b_only',
-                    groupValue: _specialty,
-                    title: const Text('مندوب متاجر وصيدليات B2B فقط'),
-                    onChanged: (v) => setState(() => _specialty = v!),
+                                   StreamBuilder<DocumentSnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('app_config')
+                        .doc('master')
+                        .snapshots(),
+                    builder: (context, cfgSnap) {
+                      final disabled = Map<String, dynamic>.from(
+                          (cfgSnap.data?.data() as Map<String, dynamic>?)?['disabledServices'] ?? {});
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'اختر تخصص عملك (تخصص واحد فقط إجباري):',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: kPrimary,
+                              fontSize: 14,
+                            ),
+                          ),
+                          if (disabled['normal'] != true)
+                            RadioListTile<String>(
+                              activeColor: kPrimary,
+                              value: 'normal',
+                              groupValue: _specialty,
+                              title: const Text('توصيل طلبات (مطاعم / صيدليات / سوبرماركت)'),
+                              onChanged: (v) => setState(() => _specialty = v!),
+                            ),
+                          if (disabled['ride'] != true)
+                            RadioListTile<String>(
+                              activeColor: kPrimary,
+                              value: 'ride',
+                              groupValue: _specialty,
+                              title: const Text('وصلني مشوار (توصيل أفراد)'),
+                              onChanged: (v) => setState(() => _specialty = v!),
+                            ),
+                          if (_gender == 'female' && disabled['banota'] != true)
+                            RadioListTile<String>(
+                              activeColor: kAccent,
+                              value: 'banota',
+                              groupValue: _specialty,
+                              title: const Text('مشوار بنوتة (للسيدات فقط)'),
+                              onChanged: (v) => setState(() => _specialty = v!),
+                            ),
+                          if (disabled['shipping'] != true)
+                            RadioListTile<String>(
+                              activeColor: kPrimary,
+                              value: 'shipping',
+                              groupValue: _specialty,
+                              title: const Text('اشحن أي حاجة (نقل بضائع وأغراض)'),
+                              onChanged: (v) => setState(() => _specialty = v!),
+                            ),
+                          RadioListTile<String>(
+                            activeColor: Colors.indigo,
+                            value: 'b2b_only',
+                            groupValue: _specialty,
+                            title: const Text('مندوب متاجر وصيدليات B2B فقط'),
+                            onChanged: (v) => setState(() => _specialty = v!),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 8),
                   TextField(
