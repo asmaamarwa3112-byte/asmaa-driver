@@ -257,13 +257,18 @@ class DriverHelpers {
     }
   }
 
-  static Stream<Position> getLiveBackgroundPositionStream() {
+    static Stream<Position> getLiveBackgroundPositionStream() {
     return Geolocator.getPositionStream(
       locationSettings: AndroidSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: 15,
-        intervalDuration: const Duration(seconds: 60),
+        intervalDuration: const Duration(seconds: 45),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'كابتن أسماء المصطفى',
+          notificationText: 'جاهز لاستقبال الطلبات الآن',
+          enableWakeLock: true,
+          enableWifiLock: true,
+        ),
       ),
     );
   }
-}
