@@ -95,7 +95,10 @@ class _DriverSplashGateState extends State<DriverSplashGate>
       final String updateUrl =
           (data['driverUpdateUrl'] ?? '').toString().trim();
 
-      if (kCurrentDriverBuild < minBuild && updateUrl.isNotEmpty) {
+      final info = await PackageInfo.fromPlatform();
+      final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
+      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
+
         if (!mounted) return true;
         await showDialog(
           context: context,
