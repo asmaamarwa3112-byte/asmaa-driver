@@ -1,0 +1,20 @@
+name: Generate Keystore
+on:
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Keystore and Base64
+        run: |
+          keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload -storepass Asmaa@2026 -keypass Asmaa@2026 -dname "CN=Asmaa Almostafa, OU=IT, O=Asmaa Delivery, L=Cairo, S=Cairo, C=EG"
+          base64 -w 0 upload-keystore.jks > keystore_base64.txt
+      - name: Upload Keystore Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: asmaa-signing-keys
+          path: |
+            upload-keystore.jks
+            keystore_base64.txt
+            
