@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'screens/driver_auth_screen.dart';
 import 'screens/driver_home_screen.dart';
 import 'utils/driver_helpers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 const int kCurrentDriverBuild = 2;
 
