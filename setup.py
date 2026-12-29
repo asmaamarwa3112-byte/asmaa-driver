@@ -1,5 +1,6 @@
-import wave, math, struct, re
+import wave, math, struct, re, os
 
+os.makedirs("assets", exist_ok=True)
 with wave.open("assets/alert.mp3", "w") as w:
     w.setnchannels(1)
     w.setsampwidth(2)
@@ -13,12 +14,42 @@ with wave.open("assets/alert.mp3", "w") as w:
 
 with open("android/app/build.gradle.kts", "r") as f:
     gt = f.read()
+
+signing_imports = """import java.util.Properties
+import java.io.FileInputStream
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+"""
+gt = signing_imports + "\n" + gt
 gt = gt.replace("flutter.compileSdkVersion", "36")
 gt = gt.replace("flutter.minSdkVersion", "23")
 gt = gt.replace("flutter.targetSdkVersion", "36")
 gt = re.sub(r"compileOptions\s*\{", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", gt)
-gt = re.sub(r"buildTypes\s*\{", "buildTypes {\n        getByName(\"release\") {\n            isMinifyEnabled = false\n            isShrinkResources = false\n        }", gt)
-gt = re.sub(r"android\s*\{", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }", gt)
+gt = re.sub(r"android\s*\{", """android {
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties.getProperty("keyAlias")
+            keyPassword = keystoreProperties.getProperty("keyPassword")
+            storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+            storePassword = keystoreProperties.getProperty("storePassword")
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }""", gt)
+gt = re.sub(r"buildTypes\s*\{", """buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }""", gt)
+gt = gt.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
+
 if "desugar_jdk_libs" not in gt:
     gt += "\ndependencies {\n    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")\n}\n"
 with open("android/app/build.gradle.kts", "w") as f:
@@ -49,7 +80,11 @@ perms = """
         <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
     </queries>
 """
-mt = mt.replace("<application", perms + '\n    <application')
+os.makedirs("android/app/src/main/res/xml", exist_ok=True)
+with open("android/app/src/main/res/xml/network_security_config.xml", "w", encoding="utf-8") as nf:
+    nf.write('<?xml version="1.0" encoding="utf-8"?><network-security-config><base-config cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors></base-config></network-security-config>')
+
+mt = mt.replace("<application", perms + '\n    <application android:networkSecurityConfig="@xml/network_security_config"')
 mt = mt.replace("</application>", '    <service android:name="com.baseflow.geolocator.GeolocatorLocationService" android:exported="false" android:foregroundServiceType="location" />\n    </application>')
 with open("android/app/src/main/AndroidManifest.xml", "w", encoding="utf-8") as f:
     f.write(mt)
