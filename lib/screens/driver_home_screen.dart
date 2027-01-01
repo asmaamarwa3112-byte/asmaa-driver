@@ -494,8 +494,59 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       'driverLng': _currentLatLng?.longitude,
     };
 
-    if (nextStatus == 'arrived_client') {
+      if (nextStatus == 'arrived_client') {
       updates['arrivedClientAt'] = FieldValue.serverTimestamp();
+      if (_currentLatLng != null &&
+          (o['clientId'] ?? '').toString().startsWith('B2B_')) {
+        final pLat = double.tryParse((o['pickupLat'] ?? '').toString());
+        final pLng = double.tryParse((o['pickupLng'] ?? '').toString());
+        final storeId = (o['storeId'] ?? '').toString();
+        if (pLat != null && pLng != null && storeId.isNotEmpty) {
+          final realKm = double.parse(
+            (DriverHelpers.calculateDistanceKm(
+                      LatLng(pLat, pLng),
+                      _currentLatLng!,
+                    ) *
+                    1.35)
+                .toStringAsFixed(1),
+          );
+          updates['dropoffLat'] = _currentLatLng!.latitude;
+          updates['dropoffLng'] = _currentLatLng!.longitude;
+          updates['distanceKm'] = realKm;
+
+          final stSnap = await FirebaseFirestore.instance
+              .collection('stores')
+              .doc(storeId)
+              .get();
+          final st = stSnap.data() ?? {};
+          final double t1Max = ((st['b2bTier1MaxKm'] ?? 3) as num).toDouble();
+          final double t2Max = ((st['b2bTier2MaxKm'] ?? 6) as num).toDouble();
+
+          double newTotal = 0;
+          double newDriver = 0;
+          double newAdmin = 0;
+          if (realKm <= t1Max) {
+            newTotal = ((st['b2bTier1Total'] ?? 0) as num).toDouble();
+            newDriver = ((st['b2bTier1Driver'] ?? 0) as num).toDouble();
+            newAdmin = ((st['b2bTier1Admin'] ?? 0) as num).toDouble();
+          } else if (realKm <= t2Max) {
+            newTotal = ((st['b2bTier2Total'] ?? 0) as num).toDouble();
+            newDriver = ((st['b2bTier2Driver'] ?? 0) as num).toDouble();
+            newAdmin = ((st['b2bTier2Admin'] ?? 0) as num).toDouble();
+          } else {
+            newTotal = ((st['b2bTier3Total'] ?? 0) as num).toDouble();
+            newDriver = ((st['b2bTier3Driver'] ?? 0) as num).toDouble();
+            newAdmin = ((st['b2bTier3Admin'] ?? 0) as num).toDouble();
+          }
+
+          if (newTotal > 0) {
+            updates['deliveryFee'] = newTotal;
+            updates['totalPrice'] = newTotal;
+            updates['b2bDriverFixed'] = newDriver;
+            updates['b2bAdminFixed'] = newAdmin;
+          }
+        }
+      }
     }
 
     await orderDoc.reference.update(updates);
@@ -570,11 +621,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ? ((_masterCfg['shipCommPct'] ?? _masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble()
             : ((_masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble());
 
-    final double adminShare =
-        double.parse((deliveryOnly * (commPercent / 100)).toStringAsFixed(2));
+    final double fixedAdm = ((o['b2bAdminFixed'] ?? 0) as num).toDouble();
+    final double fixedDrv = ((o['b2bDriverFixed'] ?? 0) as num).toDouble();
+    final double adminShare = fixedAdm > 0
+        ? fixedAdm
+        : double.parse((deliveryOnly * (commPercent / 100)).toStringAsFixed(2));
     final double finalTotal = baseTotal + waitingFee;
-    final double driverNet = (deliveryOnly - adminShare) + tipAmount + waitingFee;
-
+    final double driverNet = (fixedDrv > 0 ? fixedDrv : (deliveryOnly - adminShare)) +
+        tipAmount +
+        waitingFee;
+    
     await orderDoc.reference.update({
       'status': 'completed',
       'waitingMinutes': billedWaitMins,
@@ -1606,6 +1662,35 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             Text('إلى: ${o['dropoffAddress'] ?? ''}'),
             if ((o['details'] ?? '').toString().isNotEmpty)
               Text('التفاصيل: ${o['details']}'),
+            if ((o['orderPhotoBase64'] ?? '').toString().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'صورة الفاتورة / عنوان العميل (اضغط للتكبير):',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: kPrimary),
+              ),
+              const SizedBox(height: 4),
+              GestureDetector(
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (_) => Dialog(
+                      child: InteractiveViewer(
+                        child: Image.memory(base64Decode(o['orderPhotoBase64'].toString())),
+                      ),
+                    ),
+                  );
+                },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    base64Decode(o['orderPhotoBase64'].toString()),
+                    height: 140,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             Builder(builder: (_) { _watchDriverOrderChat(doc.id); return const SizedBox.shrink(); }),
             Wrap(
@@ -1621,7 +1706,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       (o['pickupLng'] as num).toDouble(),
                     ),
                   ),
-                if (o['dropoffLat'] != null)
+                if (o['dropoffLat'] != null &&
+                    !(o['clientId'] ?? '').toString().startsWith('B2B_'))
                   OutlinedButton.icon(
                     icon: const Icon(Icons.navigation, color: Colors.red),
                     label: const Text('ملاحة لنقطة التسليم'),
@@ -1636,14 +1722,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     foregroundColor: Colors.white,
                   ),
                   icon: const Icon(Icons.chat, size: 18),
-                  label: const Text('شات العميل'),
+                  label: Text((o['clientId'] ?? '').toString().startsWith('B2B_')
+                      ? 'شات المتجر'
+                      : 'شات العميل'),
                   onPressed: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => DriverChatScreen(
                           chatDocPath: 'orders/${doc.id}/messages',
-                          title: 'محادثة العميل ${o['clientName'] ?? ''}',
+                          title: 'محادثة ${o['clientName'] ?? ''}',
                         ),
                       ),
                     );
@@ -1652,7 +1740,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 if ((o['clientPhone'] ?? '').toString().isNotEmpty)
                   OutlinedButton.icon(
                     icon: const Icon(Icons.call, color: Colors.green),
-                    label: const Text('اتصال'),
+                    label: Text((o['clientId'] ?? '').toString().startsWith('B2B_')
+                        ? 'اتصال بالمتجر'
+                        : 'اتصال'),
                     onPressed: () => DriverHelpers.callPhone(o['clientPhone']),
                   ),
               ],
