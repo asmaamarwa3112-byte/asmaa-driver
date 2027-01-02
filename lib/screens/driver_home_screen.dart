@@ -468,6 +468,119 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
+    Future<void> _handlePickupWithReceiptDialog(DocumentSnapshot orderDoc) async {
+    final o = orderDoc.data() as Map<String, dynamic>? ?? {};
+    final String sType = (o['serviceType'] ?? 'normal').toString();
+    final bool isB2B = (o['clientId'] ?? '').toString().startsWith('B2B_');
+    final double existingItems = ((o['itemsTotal'] ?? 0) as num).toDouble();
+
+    // لو مش طلب شراء عادي بدون منيو، يكمل الاستلام العادي مباشرة
+    if (sType != 'normal' || isB2B || existingItems > 0) {
+      await _updateOrderStatus(orderDoc, 'in_progress');
+      return;
+    }
+
+    final amountCtrl = TextEditingController();
+    String? receiptB64;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text(
+              'تسجيل فاتورة ومبلغ الشراء',
+              style: TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'أدخل المبلغ الذي دفعته من جيبك في المحل وصوّر الفاتورة ليراها العميل ويُضاف المبلغ لأجرة التوصيل:',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'مبلغ المشتريات المدفوع (جنيه)',
+                      hintText: 'مثال: 120 (اتركه 0 لو لم تدفع شيئاً)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.camera_alt, color: kPrimary),
+                    label: Text(
+                      receiptB64 == null ? 'تصوير الفاتورة بالكاميرا' : 'تم تصوير الفاتورة ✓',
+                      style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () async {
+                      final img = await ImagePicker().pickImage(
+                        source: ImageSource.camera,
+                        imageQuality: 45,
+                        maxWidth: 700,
+                      );
+                      if (img != null) {
+                        final bytes = await File(img.path).readAsBytes();
+                        setSt(() => receiptB64 = base64Encode(bytes));
+                      }
+                    },
+                  ),
+                  if (receiptB64 != null) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(
+                        base64Decode(receiptB64!),
+                        height: 110,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                onPressed: () async {
+                  final double paid = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+                  if (paid > 0 && receiptB64 == null) {
+                    _snack('يرجى تصوير الفاتورة بالكاميرا لإثبات مبلغ الشراء للعميل', isError: true);
+                    return;
+                  }
+                  final double delFee = ((o['deliveryFee'] ?? 0) as num).toDouble();
+                  final double tip = ((o['tip'] ?? o['tipAmount'] ?? 0) as num).toDouble();
+                  await orderDoc.reference.update({
+                    'status': 'in_progress',
+                    'purchaseAmount': paid,
+                    'totalPrice': delFee + paid + tip,
+                    if (receiptB64 != null) 'purchaseReceiptBase64': receiptB64,
+                    'driverLat': _currentLatLng?.latitude,
+                    'driverLng': _currentLatLng?.longitude,
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _snack('تم تسجيل الفاتورة وتحديث الإجمالي للعميل (${(delFee + paid + tip).toInt()} ج)');
+                },
+                child: const Text('تأكيد ومتابعة التوصيل'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _updateOrderStatus(
     DocumentSnapshot orderDoc,
     String nextStatus,
@@ -611,9 +724,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
     final double baseTotal =
         ((o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num).toDouble();
+    final double purchaseCost = ((o['purchaseAmount'] ?? 0) as num).toDouble();
     final double deliveryOnly =
-        ((o['deliveryFee'] ?? o['baseDeliveryFee'] ?? baseTotal) as num).toDouble();
-    final double tipAmount = ((o['tipAmount'] ?? 0) as num).toDouble();
+        ((o['deliveryFee'] ?? o['baseDeliveryFee'] ?? (baseTotal - purchaseCost)) as num).toDouble();
+    final double tipAmount = ((o['tipAmount'] ?? o['tip'] ?? 0) as num).toDouble();
 
     final double commPercent = (prefix == 'ride' || prefix == 'banota')
         ? ((_masterCfg['${prefix}${veh == 'car' ? 'Car' : 'Moto'}CommPct'] ?? _masterCfg['adminCommissionPercent'] ?? 15) as num).toDouble()
@@ -1760,7 +1874,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   child: const Text('وصلت نقطة الاستلام / الانطلاق'),
                 ),
               )
-            else if (st == 'arrived_store')
+           else if (st == 'arrived_store')
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -1768,10 +1882,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     backgroundColor: Colors.orange.shade800,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () => _updateOrderStatus(doc, 'in_progress'),
-                  child: const Text('تم الاستلام وبدأت التحرك للعميل'),
+                  onPressed: () => _handlePickupWithReceiptDialog(doc),
+                  child: const Text('تم الاستلام / الشراء وبدأت التحرك للعميل'),
                 ),
               )
+
             else if (st == 'in_progress')
               SizedBox(
                 width: double.infinity,
