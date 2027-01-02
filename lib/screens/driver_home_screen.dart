@@ -1,4 +1,5 @@
 import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -141,15 +142,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         .collection('app_config')
         .doc('master')
         .snapshots()
-        .listen((doc) {
+        .listen((doc) async {
       if (!doc.exists || !mounted) return;
       final cfg = doc.data()!;
       setState(() => _masterCfg = cfg);
 
-      const int currentBuild = 1;
+      final info = await PackageInfo.fromPlatform();
+      final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
       final int minBuild = ((cfg['minDriverVersion'] ?? cfg['driverMinBuild'] ?? 1) as num).toInt();
       final String updateUrl = (cfg['driverUpdateUrl'] ?? '').toString();
-      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
+      if (currentBuild < minBuild && updateUrl.isNotEmpty && mounted) {
         showDialog(
           context: context,
           barrierDismissible: false,
